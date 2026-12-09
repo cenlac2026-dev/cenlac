@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 LIBERA = timedelta(hours=8)       # una dosis entregada vuelve a quedar libre a las 8 horas
 VIDA = timedelta(hours=24)        # la preparación vence a las 24 horas de entregada
 TOLERANCIA = timedelta(minutes=30)  # pasado este margen, una dosis sin entregar figura atrasada
+VENTANA_JUNTAS = timedelta(minutes=30)  # otras dosis del mismo horario que se ofrecen para entregar juntas
 JERINGA_HASTA = 20                # hasta 20 ml se muestra jeringa; más de 20 ml, mamadera
 MOTIVOS = ["Bebé en ayuno", "Cambio de indicación", "Alta o traslado", "Bebé no la tomó completa", "Otro"]
 FMT = "%Y-%m-%d %H:%M"
@@ -55,13 +56,25 @@ def capacidad(ml):
     return next((c for c in escalas if ml <= c), escalas[-1])
 
 
+# Nombres de quien registró la entrega y de los agentes que la hicieron con esa persona.
+NOMBRES_AGENTES = "u.nombre AS usuario_nombre, u2.nombre AS agente2_nombre, u3.nombre AS agente3_nombre"
+JOIN_AGENTES = ("LEFT JOIN usuarios u ON u.id = e.usuario_id LEFT JOIN usuarios u2 ON u2.id = e.agente2_id "
+                "LEFT JOIN usuarios u3 ON u3.id = e.agente3_id")
+
+
+def quienes(e):
+    """'Ana', 'Ana y Beto' o 'Ana, Beto y Caro' para una entrega."""
+    nombres = [n for n in (e["usuario_nombre"], e["agente2_nombre"], e["agente3_nombre"]) if n]
+    return " y ".join(nombres) if len(nombres) < 3 else f"{nombres[0]}, {nombres[1]} y {nombres[2]}"
+
+
 def eventos_por_toma(db, ids):
     """{(preparacion_id, numero): [eventos en orden]} para las preparaciones pedidas."""
     if not ids:
         return {}
     marcas = ", ".join("?" * len(ids))
     filas = db.execute(
-        f"SELECT e.*, u.nombre AS usuario_nombre FROM entregas_dosis e LEFT JOIN usuarios u ON u.id = e.usuario_id "
+        f"SELECT e.*, {NOMBRES_AGENTES} FROM entregas_dosis e {JOIN_AGENTES} "
         f"WHERE e.preparacion_id IN ({marcas}) ORDER BY e.id", list(ids)).fetchall()
     salida = {}
     for f in filas:
@@ -140,9 +153,8 @@ def estado_actual(db, prep_id, numero):
 def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
     """Entregas entre dos fechas (incluidas), con los datos de la preparación, de la más nueva a la más vieja."""
     sql = ("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.servicio, p.tipo_preparacion, p.dosis_ml, "
-           "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, u.nombre AS usuario_nombre "
-           "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
-           "LEFT JOIN usuarios u ON u.id = e.usuario_id "
+           "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, " + NOMBRES_AGENTES + " "
+           "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id " + JOIN_AGENTES + " "
            "WHERE e.estado != 'vencida' AND e.fecha_hora >= ? AND e.fecha_hora < ?")
     params = [f"{desde} 00:00", f"{(date.fromisoformat(hasta) + timedelta(days=1)).isoformat()} 00:00"]
     if servicio:

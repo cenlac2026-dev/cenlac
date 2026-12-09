@@ -640,3 +640,65 @@ button.d-link:hover { background: none; color: var(--rosa-oscuro); transform: no
   .d-prep { grid-template-columns: 78px minmax(0, 1fr); }
   .d-fig svg { height: 120px; }
 }
+/* Entregas de dosis en conjunto (2 o 3 agentes) */
+.d-equipo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: var(--superficie); border: 1.5px dashed var(--borde); border-radius: 18px; padding: 8px 14px; margin: 0 0 14px; }
+.d-equipo.activo { background: var(--ok-claro); border: 1.5px solid #9fd3b6; }
+.d-equipo .conjunto { flex: 1 1 420px; }
+.d-equipo .opciones { margin-top: 0; }
+.d-equipo-ya { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ok); }
+.d-ed-agentes { flex: 1 1 100%; }
+.d-ed-agentes .opciones { margin-top: 0; }
+.d-editor .d-ed-agentes label { flex: initial; }
+.d-ed-agentes .opcion, .d-equipo .opcion { padding: 5px 12px; }
+.d-equipo .conjunto-nombres .nota, .d-ed-agentes .conjunto-nombres .nota { display: none; }
+.d-ed-agentes .conjunto-nombres { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+/* Pantalla de prescripciones: botón "Nueva indicación", tarjeta de entrega y altas */
+.d-cabeza { align-items: center; }
+a.boton.d-indicar { font-size: 1.1rem; padding: 13px 26px; display: inline-flex; gap: 8px; align-items: center; }
+a.boton.d-indicar span { font-size: 1.35rem; line-height: 1; }
+a.boton.d-indicar[aria-expanded=true] { background: var(--rosa-oscuro); }
+.d-nueva[hidden], .d-hoja[hidden] { display: none !important; }
+.d-nueva { border: 2px solid var(--rosa); border-radius: 26px; padding: 16px 18px 4px; margin-bottom: 22px; background: rgba(255,255,255,.55); animation: d-baja .25s ease-out; }
+@keyframes d-baja { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.d-panel-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.d-panel-cab h2 { margin: 0; }
+.d-cerrar { background: var(--rosa-claro); color: var(--rosa-oscuro); border-radius: 999px; padding: 8px 16px; font-weight: 800; text-decoration: none; }
+.d-ayuda { margin: 0 0 14px; }
+.d-ayuda summary { cursor: pointer; font-weight: 800; color: var(--rosa-oscuro); display: inline-block; padding: 4px 0; }
+.d-ayuda .d-leyenda { margin: 6px 0 0; }
+.d-ayuda .d-simbolos { flex: 1 1 100%; margin: 0; }
+.d-botones { display: flex; flex-wrap: wrap; gap: 6px; }
+a.boton.d-alta-b { background: #fff; color: var(--ok); border: 1.5px solid #9fd3b6; box-shadow: none; }
+a.boton.d-alta-b:hover { background: var(--ok-claro); color: var(--ok); }
+.d-alta-f { grid-column: 1 / -1; background: var(--ok-claro); border-radius: 16px; padding: 12px 14px; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.d-alta-f p { flex: 1 1 100%; margin: 0; font-weight: 800; color: var(--ok); }
+.d-alta-f p.nota { font-weight: 700; }
+.d-alta-f label { flex: 1 1 140px; }
+.d-alta-f .acciones { flex: 1 1 100%; }
+button.d-ok { background: var(--ok); }
+button.d-ok:hover { background: #24704a; }
+.d-altas { background: var(--superficie); border-radius: 18px; box-shadow: var(--sombra); padding: 10px 16px; margin: 0 0 24px; }
+.d-altas summary { cursor: pointer; font-weight: 800; color: var(--ok); padding: 4px 0; }
+.d-altas ul { list-style: none; padding: 0; margin: 8px 0 4px; display: grid; gap: 6px; }
+.d-altas li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; background: #f6f4fb; border-radius: 14px; padding: 8px 12px; }
+.d-altas li form { margin-left: auto; }
+.d-hoja { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; background: #fff; border-radius: 22px; box-shadow: 0 14px 40px rgba(74,67,96,.28); border: 2px solid var(--ok); padding: 14px 18px 16px; z-index: 30; }
+.d-hoja-cab { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.d-hoja-cab p { margin: 0; font-weight: 800; display: flex; gap: 10px; align-items: center; }
+.d-hoja-cab .d-ic { background: var(--ok); border-color: var(--ok); }
+.d-hoja h3 { margin: 14px 0 4px; font-size: 1rem; color: var(--rosa-oscuro); font-family: var(--titulos); }
+.d-hoja .nota { margin: 0 0 6px; }
+.d-hoja-tambien { margin: 8px 0 0; color: var(--ok); font-weight: 700; font-size: .9rem; }
+.d-hoja .acciones { margin-top: 12px; flex-wrap: wrap; }
+button.d-ag, .d-ag { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--borde); background: #fff; color: var(--texto); border-radius: 999px; padding: 7px 14px; font-weight: 700; box-shadow: none; }
+button.d-ag:hover { background: var(--rosa-claro); color: var(--texto); }
+button.d-ag.on { background: var(--ok-claro); border-color: var(--ok); color: var(--ok); }
+.d-ag.yo { background: var(--rosa-claro); border-color: var(--rosa-claro); color: var(--rosa-oscuro); }
+.d-coinc { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.d-coinc label { display: flex; align-items: center; gap: 10px; background: #f6f4fb; border-radius: 14px; padding: 8px 12px; font-weight: 700; cursor: pointer; }
+.d-coinc label:has(input:checked) { background: var(--durazno); box-shadow: inset 0 0 0 1.5px #eccf6c; }
+.d-coinc input { width: 20px; height: 20px; margin: 0; accent-color: var(--rosa); flex: none; }
+.d-coinc svg { height: 34px; width: auto; flex: none; }
+.d-coinc small { display: block; font-weight: 600; color: var(--suave); font-size: .8rem; }
+.d-coinc .hh { margin-left: auto; font-family: var(--titulos); font-size: 1.1rem; }
+@media (max-width: 560px) { a.boton.d-indicar { width: 100%; justify-content: center; } }
