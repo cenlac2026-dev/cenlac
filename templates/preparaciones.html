@@ -1,126 +1,306 @@
 {% extends "base.html" %}
-{% block titulo %}Preparaciones realizadas{% endblock %}
+{% block titulo %}Preparaciones{% endblock %}
 {% block contenido %}
 {% from "_conjunto.html" import agentes_conjunto with context %}
+{% from "_dosis.html" import figura, mamadera, jeringa, icono %}
+{% set volver = request.full_path.rstrip('?') %}
 <div class="encabezado">
-  <h1>🧪 Preparaciones realizadas</h1>
+  <div>
+    <h1>🧪 Preparaciones</h1>
+    <a class="d-ir" href="#consulta">Consultar entregas por paciente</a>
+  </div>
   <div class="mini-cifras">
     <span><b>{{ resumen.cantidad }}</b>preparaciones hoy</span>
-    <span><b>{{ resumen.dosis }}</b>dosis hoy</span>
-    <span><b>{{ resumen.ml | ml }}</b>entregados hoy</span>
+    <span><b>{{ resumen.entregadas }}</b>dosis entregadas hoy</span>
+    <span><b>{{ resumen.ml_entregados | ml }}</b>administrados hoy</span>
+    <span><b>{{ resumen.devueltas }}</b>devueltas o vencidas{% if resumen.devueltas %}<small>{{ resumen.ml_descartados | ml }} descartados</small>{% endif %}</span>
+    <span><b class="{{ 'd-rojo' if resumen.a_resolver }}">{{ resumen.a_resolver }}</b>a resolver</span>
   </div>
 </div>
 
-<form method="post" class="formulario" id="form-preparacion">
+<div class="d-leyenda">
+  <span class="d-ley-fig">{{ mamadera(90, 'ley') }}<span><b>Mamadera</b> para dosis de más de 20 ml</span></span>
+  <span class="d-ley-fig">{{ jeringa(5) }}<span><b>Jeringa</b> para dosis de hasta 20 ml</span></span>
+  <span>Un clic en un horario entrega la dosis: queda verde 8 h y después vuelve a quedar libre. Tocá un horario ya registrado para marcarlo como devuelto o vencido. Cada preparación vence a las 24 h de entregada.</span>
+</div>
+
+<section class="formulario d-nueva" id="nueva">
+<form method="post" id="form-preparacion" autocomplete="off">
+  {% if reformula %}<input type="hidden" name="reformula" value="{{ reformula.id }}">{% endif %}
+  <div class="d-form">
+  <div>
+  <h2 id="form-titulo">{{ 'Nueva indicación para ' ~ reformula.bebe_nombre ~ ' ' ~ reformula.bebe_apellido if reformula else 'Nueva preparación' }}</h2>
   <fieldset>
     <legend>🍼 Preparación</legend>
+    <div class="tipos-rapidos" role="group" aria-label="Tipos frecuentes">
+      {% for t in tipos_rapidos %}{% set tl = t | lower %}<button type="button" class="chip-tipo{{ ' chip-fortificada' if 'fortific' in tl }}{{ ' chip-formula' if 'rmula' in tl }}" data-tipo="{{ t }}">{{ t }}</button>{% endfor %}
+      <input name="tipo_otro" id="prep-otro" class="d-otro" maxlength="80" placeholder="+ Otro preparado (escribir)" aria-label="Otro preparado que no figura en el listado">
+    </div>
+    <input type="hidden" name="tipo_preparacion" id="prep-tipo" value="{{ reformula.tipo_preparacion if reformula else tipos_rapidos[0] }}">
+    <div class="bloque-fortificacion" id="bloque-fortificacion" hidden>
+      <p class="nota">💪 Leche fortificada: indique con qué se fortificó y en qué concentración.</p>
+      <div class="grilla">
+        <label>Fortificador *<input name="fortificador" id="prep-fortificador" list="lista-fortificadores" placeholder="Ej.: fortificador en polvo" value="{{ reformula.fortificador or '' if reformula else '' }}"></label>
+        <label>Concentración<input name="concentracion" id="prep-concentracion" list="lista-concentraciones" placeholder="Ej.: 1 sobre cada 25 ml" value="{{ reformula.concentracion or '' if reformula else '' }}"></label>
+      </div>
+    </div>
     <div class="grilla">
-      <div class="ancho tipos-rapidos" role="group" aria-label="Tipos frecuentes">
-        {% for t in tipos_rapidos %}{% set tl = t | lower %}<button type="button" class="chip-tipo{{ ' chip-fortificada' if 'fortific' in tl }}{{ ' chip-formula' if 'rmula' in tl }}" data-tipo="{{ t }}">{{ '💪 ' if 'fortific' in tl else ('🍼 ' if 'rmula' in tl else '') }}{{ t }}</button>{% endfor %}
-      </div>
-      <label class="ancho">Tipo de preparación realizada *
-        <input name="tipo_preparacion" id="prep-tipo" list="lista-preparaciones" required placeholder="Elija un botón de arriba o escriba otro tipo">
-      </label>
-      <div class="ancho bloque-fortificacion" id="bloque-fortificacion" hidden>
-        <p class="nota">💪 Leche fortificada: indique con qué se fortificó y en qué concentración.</p>
-        <div class="grilla">
-          <label>Fortificador *<input name="fortificador" id="prep-fortificador" list="lista-fortificadores" placeholder="Ej.: fortificador en polvo"></label>
-          <label>Concentración<input name="concentracion" id="prep-concentracion" list="lista-concentraciones" placeholder="Ej.: 1 sobre cada 25 ml"></label>
-        </div>
-      </div>
-      <label>Dosis por vez (ml) *<input type="number" name="dosis_ml" id="prep-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" required placeholder="Ej.: 20"></label>
-      <label>Frecuencia *<input name="frecuencia" id="prep-frecuencia" list="lista-frecuencias" required placeholder="Ej.: cada 3 horas"></label>
-      <label>Cantidad de dosis *<input type="number" name="cantidad_dosis" id="prep-cantidad" min="1" max="99" step="1" required placeholder="Ej.: 8"></label>
-      <label>Total a entregar<input id="prep-total" readonly tabindex="-1" placeholder="Se calcula solo"></label>
+      <label>Dosis por vez (ml) *<input type="number" name="dosis_ml" id="prep-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" required value="{{ '%g' % reformula.dosis_ml if reformula else '' }}" placeholder="Ej.: 20"></label>
+      <div class="d-doble"><label for="prep-cada">Frecuencia *</label>
+        <div class="d-cada"><span>cada</span><input type="number" name="frecuencia_horas" id="prep-cada" min="1" max="24" step="1" required value="{{ reformula.frecuencia_horas or 3 if reformula else 3 }}"><span>horas</span></div>
+        <div class="d-chips" id="prep-cadas">{% for h in [1, 2, 3, 4, 6, 8] %}<button type="button" class="chip-tipo" data-h="{{ h }}">{{ h }} h</button>{% endfor %}</div></div>
+      <label>Cantidad de dosis *<input type="number" name="cantidad_dosis" id="prep-cantidad" min="1" max="48" step="1" required value="8"></label>
     </div>
   </fieldset>
   <fieldset>
     <legend>👶 Bebé que la recibe</legend>
     <div class="grilla">
-      <label>Nombre *<input name="bebe_nombre" id="prep-bebe-nombre" list="lista-bebes-nombre" required></label>
-      <label>Apellido *<input name="bebe_apellido" id="prep-bebe-apellido" list="lista-bebes-apellido" required></label>
+      <label>Nombre *<input name="bebe_nombre" id="prep-bebe-nombre" list="lista-bebes-nombre" required value="{{ reformula.bebe_nombre if reformula else '' }}"></label>
+      <label>Apellido *<input name="bebe_apellido" id="prep-bebe-apellido" list="lista-bebes-apellido" required value="{{ reformula.bebe_apellido if reformula else '' }}"></label>
     </div>
     <div class="opciones">
       <span>Internado en:</span>
       {% for k, v in SERVICIOS.items() %}
-        <label class="opcion"><input type="radio" name="servicio" value="{{ k }}" required> {{ '🤱' if k == 'maternidad' else '🏥' }} {{ v }}</label>
+        <label class="opcion"><input type="radio" name="servicio" value="{{ k }}" required {{ 'checked' if reformula and reformula.servicio == k }}> {{ {'maternidad': '🤱', 'neonatologia': '🏥', 'pediatria': '🧸'}[k] }} {{ v }}</label>
       {% endfor %}
     </div>
   </fieldset>
   <fieldset>
-    <legend>🕒 Entrega</legend>
+    <legend>🕒 Indicación y entrega</legend>
     <div class="grilla">
+      <label>Indicado por *<input name="indicado_por" id="prep-indicado" list="lista-indicado" required placeholder="Quien indica la preparación"></label>
       <label>Fecha *<input type="date" name="fecha" id="prep-fecha" value="{{ hoy }}" required></label>
-      <label>Hora de entrega *<input type="time" name="hora_entrega" id="prep-hora" value="{{ ahora }}" required></label>
+      <label>Hora de entrega *<input type="time" name="hora_entrega" id="prep-hora" value="{{ hora_ahora }}" required></label>
+      <div><label for="prep-primera">Hora de la primera dosis *</label>
+        <div class="d-ahora"><input type="time" name="hora_primera_dosis" id="prep-primera" value="{{ hora_ahora }}" required><button type="button" class="secundario" id="prep-ya">Ahora</button></div></div>
       <label class="ancho">Observaciones<input name="observaciones" id="prep-obs"></label>
     </div>
     {{ agentes_conjunto("prep") }}
-    <div class="acciones"><button type="submit">💾 Guardar preparación</button></div>
+    <div class="acciones">
+      <button type="submit">💾 {{ 'Guardar nueva indicación' if reformula else 'Guardar preparación y armar horarios' }}</button>
+      {% if reformula %}<a href="{{ url_for('preparaciones') }}">Cancelar</a>{% endif %}
+      <span id="prep-total" class="nota"></span>
+    </div>
   </fieldset>
-  <datalist id="lista-preparaciones">{% for s in sug_preparacion %}<option value="{{ s }}">{% endfor %}</datalist>
+  </div>
+  <div class="d-prev" id="prep-vista" aria-live="polite"></div>
+  </div>
   <datalist id="lista-fortificadores">{% for s in sug_fortificador %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="lista-concentraciones">{% for s in sug_concentracion %}<option value="{{ s }}">{% endfor %}</datalist>
-  <datalist id="lista-frecuencias">{% for s in sug_frecuencia %}<option value="{{ s }}">{% endfor %}</datalist>
+  <datalist id="lista-indicado">{% for s in sug_indicado %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="lista-bebes-nombre">{% for b in bebes %}<option value="{{ b.nombre }}">{% endfor %}</datalist>
   <datalist id="lista-bebes-apellido">{% for b in bebes %}<option value="{{ b.apellido_materno }}">{% endfor %}</datalist>
 </form>
+</section>
 
 <div class="encabezado">
-  <h2>Preparaciones entregadas</h2>
-  <form method="get" class="filtros">
-    <select name="servicio" onchange="this.form.submit()">
-      <option value="">Todos los servicios</option>
-      {% for k, v in SERVICIOS.items() %}<option value="{{ k }}" {{ 'selected' if filtro == k }}>{{ v }}</option>{% endfor %}
-    </select>
-  </form>
-</div>
-{% if preparaciones %}
-<div class="tabla-contenedor">
-<table class="tabla-preparaciones">
-  <thead><tr><th>Entrega</th><th>Bebé</th><th>Servicio</th><th>Preparación</th><th class="num">Dosis por vez</th><th>Frecuencia</th><th class="num">Dosis</th><th class="num">Total</th><th></th></tr></thead>
-  <tbody>
-    {% for p in preparaciones %}
-    <tr data-servicio="{{ p.servicio }}">
-      <td><b>{{ p.hora_entrega }}</b><br><small>{{ p.fecha | fecha }}</small></td>
-      <td><b>{{ p.bebe_nombre }}</b> {{ p.bebe_apellido }}</td>
-      <td><span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span></td>
-      <td>{% if 'fortific' in (p.tipo_preparacion or '') | lower %}<span class="etiqueta etiqueta-fortificada">💪 {{ p.tipo_preparacion }}</span>{% if p.fortificador %}<br><small>{{ p.fortificador }}{% if p.concentracion %} · {{ p.concentracion }}{% endif %}</small>{% endif %}{% elif 'rmula' in (p.tipo_preparacion or '') | lower %}<span class="etiqueta etiqueta-formula">🍼 {{ p.tipo_preparacion }}</span>{% else %}{{ p.tipo_preparacion }}{% endif %}{% if p.observaciones %}<br><small>{{ p.observaciones }}</small>{% endif %}</td>
-      <td class="num">{{ p.dosis_ml | ml }}</td>
-      <td>{{ p.frecuencia }}</td>
-      <td class="num">{{ p.cantidad_dosis }}</td>
-      <td class="num"><b>{{ p.total_ml | ml }}</b></td>
-      <td class="num">
-        <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="en-linea">
-          <button type="submit" class="quitar" title="Eliminar preparación">✕</button>
-        </form>
-      </td>
-    </tr>
+  <h2>Preparaciones en curso</h2>
+  <div class="d-chips">
+    {% for k, v in [('', 'Todas')] + SERVICIOS.items() | list + [('mamaderas', 'Mamaderas'), ('jeringas', 'Jeringas'), ('vencidos', 'Con vencidos o devoluciones')] %}
+      <a class="chip-tipo{{ ' elegido' if filtro == k }}" href="{{ url_for('preparaciones', servicio=k or None) }}">{{ v }}{% if k in cuenta_filtro %} ({{ cuenta_filtro[k] }}){% endif %}</a>
     {% endfor %}
-  </tbody>
-</table>
+  </div>
+</div>
+<div class="d-simbolos" aria-label="Qué significa cada color">
+  {% for c, t in [('pend', 'Pendiente'), ('prox', 'Próxima'), ('dada', 'Entregada (8 h)'), ('libre', 'Libre de nuevo'), ('atr', 'Atrasada'), ('dev', 'Devuelta'), ('venc', 'Vencida'), ('fuera', 'Pasa las 24 h')] %}
+    <span><span class="d-toma {{ c }}">{{ icono(c) }}</span>{{ t }}</span>
+  {% endfor %}
+</div>
+
+{% if tarjetas %}
+<div class="d-preps">
+{% for t in tarjetas %}{% set p = t.p %}
+  <article class="d-prep" id="prep-{{ p.id }}">
+    <div class="d-fig">{{ figura(p.dosis_ml, 'p' ~ p.id) }}<b>{{ p.dosis_ml | ml }}</b><small>{{ t.envase }}</small></div>
+    <div>
+      <h3>{{ p.bebe_nombre }} {{ p.bebe_apellido }}</h3>
+      <span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span>
+      <span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in p.tipo_preparacion | lower else ('etiqueta-formula' if 'rmula' in p.tipo_preparacion | lower else 'd-tipo') }}">{{ p.tipo_preparacion }}</span>
+      {% if p.fortificador %}<div class="d-info">Fortificada con <b>{{ p.fortificador }}</b>{% if p.concentracion %} · {{ p.concentracion }}{% endif %}</div>{% endif %}
+      <div class="d-datos"><b>{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ (p.dosis_ml * p.cantidad_dosis) | ml }}</b></div>
+      <div class="d-info">Indicó <b>{{ p.indicado_por or 'sin dato' }}</b> · entregada {{ t.entrega.strftime('%H:%M') }}{% if t.entrega.date() != ahora.date() %} ({{ t.entrega.strftime('%d/%m') }}){% endif %} · 1ª dosis {{ t.primera.strftime('%H:%M') }}</div>
+      {% if p.observaciones %}<div class="d-info">Obs.: {{ p.observaciones }}</div>{% endif %}
+      <div class="d-datos">{{ t.usadas }} de {{ p.cantidad_dosis }} entregadas{% if t.descartadas %} · {{ t.descartadas }} devuelta{{ 's' if t.descartadas > 1 }} o vencida{{ 's' if t.descartadas > 1 }} ({{ t.ml_descartados | ml }}){% endif %}</div>
+      <div class="d-barra"><i style="width:{{ (t.usadas / p.cantidad_dosis * 100) | round(1) }}%"></i><i class="d" style="width:{{ (t.descartadas / p.cantidad_dosis * 100) | round(1) }}%"></i></div>
+      <a class="secundario boton d-chico" href="{{ url_for('preparaciones', reformular=p.id) }}#nueva">Reformular indicación</a>
+    </div>
+    {% if t.vencida %}
+      <div class="d-vence mal"><span>Venció a las {{ t.vence.strftime('%H:%M') }}{% if t.vence_dia %} ({{ t.vence_dia }}){% endif %}{% if t.sin_usar %} · {{ t.sin_usar }} dosis sin usar{% endif %}</span>
+        {% if t.sin_usar %}<form method="post" action="{{ url_for('vencer_restantes', prep_id=p.id) }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="secundario d-chico">Registrar {{ 'las ' ~ t.sin_usar if t.sin_usar > 1 else 'la dosis' }} como vencida{{ 's' if t.sin_usar > 1 }}</button></form>{% endif %}</div>
+    {% else %}
+      <div class="d-vence {{ 'aviso-v' if t.por_vencer }}"><span>Vence a las {{ t.vence.strftime('%H:%M') }}{% if t.vence_dia %} ({{ t.vence_dia }}){% endif %}: faltan {{ t.falta }}</span>
+        {% if t.sin_usar %}<span>{{ t.sin_usar }} dosis quedan fuera de las 24 h</span>{% endif %}</div>
+    {% endif %}
+    <ul class="d-tomas">
+      {% for x in t.tomas %}{% set clave = p.id ~ '-' ~ x.numero %}
+      <li>
+        {% if x.clase in ['pend', 'prox', 'atr', 'libre'] %}
+        <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}">
+          <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="accion" value="entregar">
+          <button type="submit" class="d-toma {{ x.clase }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></button>
+        </form>
+        {% else %}
+        <a class="d-toma {{ x.clase }}" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=clave) }}#prep-{{ p.id }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.libre_a %}<span class="d">libre {{ x.libre_a.strftime('%H:%M') }}</span>{% elif x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></a>
+        {% endif %}
+      </li>
+      {% endfor %}
+      <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button></form></li>
+    </ul>
+    {% for x in t.tomas if abrir == p.id ~ '-' ~ x.numero %}
+    <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}" class="d-editor">
+      <input type="hidden" name="volver" value="{{ volver }}">
+      <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ p.dosis_ml | ml }}{% if x.evento and x.evento.usuario_nombre %} · registró {{ x.evento.usuario_nombre }}{% endif %}</p>
+      <label>Hora<input type="time" name="hora" value="{{ x.evento.fecha_hora[11:16] if x.evento else hora_ahora }}"></label>
+      <div class="d-acc">
+        <button type="submit" name="accion" value="entregar" class="d-ac dada{{ ' on' if x.clase in ['dada', 'libre'] }}">{{ icono('dada') }}Entregada</button>
+        <button type="submit" name="accion" value="devolver" class="d-ac dev{{ ' on' if x.clase == 'dev' }}">{{ icono('dev') }}Devuelta</button>
+        <button type="submit" name="accion" value="vencer" class="d-ac venc{{ ' on' if x.clase == 'venc' }}">{{ icono('venc') }}Vencida</button>
+        {% if x.evento %}<button type="submit" name="accion" value="quitar" class="d-link">Quitar registro</button>{% endif %}
+        <a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ p.id }}">Cerrar</a>
+      </div>
+    </form>
+    {% endfor %}
+    <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="d-borrar p-eliminar" onsubmit="return confirm('¿Eliminar esta preparación y sus entregas?')">
+      <button type="submit" class="quitar" title="Eliminar preparación">✕ Eliminar</button>
+    </form>
+  </article>
+{% endfor %}
 </div>
 {% else %}
-<div class="vacio-grande"><div>🧪</div><p>No hay preparaciones registradas{% if filtro %} en este servicio{% endif %}.</p></div>
+<div class="vacio-grande"><div>🧪</div><p>No hay preparaciones en curso{% if filtro %} con este filtro{% endif %}.</p></div>
+{% endif %}
+
+<section class="tarjeta d-consulta" id="consulta">
+  <div class="encabezado">
+    <h2>Consulta de entregas por paciente</h2>
+    <div class="d-chips">{% for t, d0, d1 in consulta.rapidos %}<a class="chip-tipo{{ ' elegido' if consulta.desde == d0 and consulta.hasta == d1 }}" href="{{ url_for('preparaciones', desde=d0, hasta=d1, c_servicio=consulta.servicio or None, estado=consulta.estado or None, paciente=consulta.paciente or None, modo=consulta.modo) }}#consulta">{{ t }}</a>{% endfor %}</div>
+  </div>
+  <form method="get" action="{{ url_for('preparaciones') }}#consulta" class="grilla d-filtros">
+    {% if filtro %}<input type="hidden" name="servicio" value="{{ filtro }}">{% endif %}
+    <label>Desde<input type="date" name="desde" value="{{ consulta.desde }}"></label>
+    <label>Hasta<input type="date" name="hasta" value="{{ consulta.hasta }}"></label>
+    <label>Paciente<select name="paciente"><option value="">Todos los pacientes</option>{% for n in consulta.pacientes %}<option {{ 'selected' if n | lower == consulta.paciente | lower }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Servicio<select name="c_servicio"><option value="">Todos</option>{% for k, v in SERVICIOS.items() %}<option value="{{ k }}" {{ 'selected' if consulta.servicio == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Estado<select name="estado"><option value="">Todas</option><option value="entregada" {{ 'selected' if consulta.estado == 'entregada' }}>Entregadas</option><option value="devuelta" {{ 'selected' if consulta.estado == 'devuelta' }}>Devueltas</option></select></label>
+    <label>Ver<select name="modo"><option value="paciente">Agrupado por paciente</option><option value="hora" {{ 'selected' if consulta.modo == 'hora' }}>Todo por hora</option></select></label>
+    <div class="acciones"><button type="submit">🔎 Consultar</button></div>
+  </form>
+  <div class="d-resumen"><span><b>{{ consulta.filas | length }}</b> entregas</span><span><b>{{ consulta.ml | ml }}</b> entregados</span>
+    <span><b>{{ consulta.devueltas }}</b> devueltas{% if consulta.devueltas %} ({{ consulta.ml_devueltos | ml }}){% endif %}</span><span><b>{{ consulta.bebes }}</b> bebés</span></div>
+
+  {% macro fila(f, con_bebe) %}{% set e = f.e %}
+  <tr class="{{ 'es-dev' if e.estado == 'devuelta' }}">
+    <td data-l="Fecha" class="t">{{ f.hora.strftime('%d/%m') if f.hora }}</td>
+    <td data-l="Entrega" class="t"><b>{{ f.hora.strftime('%H:%M') if f.hora }}</b></td>
+    {% if con_bebe %}<td data-l="Bebé">{{ f.bebe }}</td>{% endif %}
+    <td data-l="Servicio"><span class="etiqueta serv-{{ e.servicio }}">{{ SERVICIOS[e.servicio] }}</span></td>
+    <td data-l="Preparación">{{ e.tipo_preparacion }}</td>
+    <td data-l="Dosis" class="num">{{ e.dosis_ml | ml }}<small>{{ f.envase }}</small></td>
+    <td data-l="Horario" class="t">{{ f.prog.strftime('%H:%M') }}</td>
+    <td data-l="Registró">{{ e.usuario_nombre or '—' }}</td>
+    <td data-l="Devolución">
+      {% if e.estado == 'devuelta' %}
+        <div class="d-dev-ok"><span class="d-tag-dev">{{ icono('dev') }}Devuelta{% if e.devuelta_hora %} {{ e.devuelta_hora[11:16] }}{% endif %}</span>
+          <form method="post" action="{{ url_for('cambiar_entrega', ent_id=e.id, accion='quitar-devolucion') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-link">Deshacer</button></form></div>
+        <form method="post" action="{{ url_for('cambiar_entrega', ent_id=e.id, accion='motivo') }}" class="d-motivo"><input type="hidden" name="volver" value="{{ volver }}">
+          <select name="motivo" aria-label="Motivo (opcional)" onchange="this.form.submit()"><option value="">Motivo (opcional)</option>{% for m in motivos %}<option {{ 'selected' if e.motivo == m }}>{{ m }}</option>{% endfor %}</select></form>
+      {% else %}
+        <form method="post" action="{{ url_for('cambiar_entrega', ent_id=e.id, accion='devolver') }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-devolver">{{ icono('dev') }}Devolver</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endmacro %}
+
+  <div class="tabla-contenedor">
+  <table class="d-tabla{{ ' agrupada' if consulta.grupos is not none }}">
+    <thead><tr><th>Fecha</th><th>Entrega</th>{% if consulta.grupos is none %}<th>Bebé</th>{% endif %}<th>Servicio</th><th>Preparación</th><th class="num">Dosis</th><th>Horario</th><th>Registró</th><th>Devolución</th></tr></thead>
+    <tbody>
+    {% if not consulta.filas %}
+      <tr><td colspan="9" class="vacio">No hay entregas en esas fechas.</td></tr>
+    {% elif consulta.grupos is not none %}
+      {% for g in consulta.grupos %}
+      <tr class="d-grupo"><td colspan="8">
+        <details open><summary><span class="g-nom">{{ g.nombre }}</span><span class="etiqueta serv-{{ g.servicio }}">{{ SERVICIOS[g.servicio] }}</span>
+          <span class="g-tipo">{{ g.tipos | join(' · ') }}</span>
+          <span class="g-cif"><b>{{ g.filas | length }}</b> entregas · <b>{{ g.ml | ml }}</b>{% if g.devueltas %} · <b>{{ g.devueltas }}</b> devuelta{{ 's' if g.devueltas > 1 }} ({{ g.ml_devueltos | ml }}){% endif %}</span></summary>
+        <table class="d-tabla d-sub"><tbody>{% for f in g.filas %}{{ fila(f, false) }}{% endfor %}</tbody></table>
+        </details>
+      </td></tr>
+      {% endfor %}
+    {% else %}
+      {% for f in consulta.filas %}{{ fila(f, true) }}{% endfor %}
+    {% endif %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if hecho %}
+<div class="d-tostada" id="tostada" role="status">
+  <span>{{ hecho.bebe_nombre }}: dosis {{ hecho.numero }} entregada a las {{ hecho.fecha_hora[11:16] }}</span>
+  <form method="post" action="{{ url_for('cambiar_entrega', ent_id=hecho.id, accion='deshacer') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit">Deshacer</button></form>
+  <a href="{{ url_for('preparaciones', servicio=filtro or None, abrir=hecho.preparacion_id ~ '-' ~ hecho.numero) }}#prep-{{ hecho.preparacion_id }}">Otras opciones</a>
+</div>
+<script>setTimeout(function () { var t = document.getElementById('tostada'); if (t) t.classList.add('fuera'); }, 7000);</script>
 {% endif %}
 
 <script>
   (function () {
-    const dosis = document.getElementById('prep-dosis'), cant = document.getElementById('prep-cantidad'), total = document.getElementById('prep-total');
-    function calcular() {
-      const d = parseFloat(dosis.value), c = parseInt(cant.value, 10);
-      total.value = d > 0 && c > 0 ? (Math.round(d * c * 10) / 10) + ' ml' : '';
+    var JERINGA_HASTA = {{ JERINGA_HASTA }};
+    var $ = function (s) { return document.querySelector(s); };
+    var tipo = $('#prep-tipo'), otro = $('#prep-otro'), bloque = $('#bloque-fortificacion'), fortificador = $('#prep-fortificador');
+    var dosis = $('#prep-dosis'), cada = $('#prep-cada'), cant = $('#prep-cantidad'), primera = $('#prep-primera'), hora = $('#prep-hora');
+    var vista = $('#prep-vista'), total = $('#prep-total');
+    var tocadaPrimera = false;
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function aMin(t) { var p = (t || '0:0').split(':'); return +p[0] * 60 + +p[1]; }
+    function aHora(m) { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+    function tipoActual() { return otro.value.trim() || tipo.value; }
+    function figura(ml) {
+      if (ml > JERINGA_HASTA) {
+        var cap = ml <= 60 ? 60 : ml <= 120 ? 120 : ml <= 150 ? 150 : 250, h = Math.max(4, Math.min(1, ml / cap) * 94), y = 148 - h;
+        return '<svg viewBox="0 0 80 160" aria-hidden="true"><ellipse cx="40" cy="155" rx="28" ry="4" fill="#6a52b0" opacity=".12"/>' +
+          '<path d="M33 30 C33 18 35 8 40 4 C45 8 47 18 47 30 Z" fill="#f7c9a0" stroke="#d99d6c" stroke-width="1.5"/>' +
+          '<rect x="17" y="28" width="46" height="16" rx="5" fill="#a48fdc"/><clipPath id="clip-vista"><rect x="16" y="44" width="48" height="108" rx="13"/></clipPath>' +
+          '<rect x="16" y="44" width="48" height="108" rx="13" fill="#fbfaff" stroke="#b9acdf" stroke-width="2"/>' +
+          '<g clip-path="url(#clip-vista)"><rect x="16" y="' + y + '" width="48" height="' + (h + 6) + '" fill="#fff3cf"/><rect x="16" y="' + y + '" width="48" height="3" fill="#f1d98a"/></g>' +
+          '<text x="35" y="' + (148 - 94 + 3.5) + '" font-size="9" fill="#8a7fb0" font-weight="700">' + cap + '</text></svg>';
+      }
+      var c = ml <= 1 ? 1 : ml <= 3 ? 3 : ml <= 5 ? 5 : ml <= 10 ? 10 : 20, hj = Math.max(3, Math.min(1, ml / c) * 92), top = 140 - hj;
+      return '<svg viewBox="0 0 60 172" aria-hidden="true"><rect x="16" y="' + (top - 46) + '" width="28" height="6" rx="3" fill="#8f78d0"/>' +
+        '<rect x="27" y="' + (top - 42) + '" width="6" height="36" fill="#c3b4ec"/><rect x="8" y="44" width="44" height="6" rx="3" fill="#9fc6e3"/>' +
+        '<rect x="18" y="48" width="24" height="94" rx="4" fill="#fbfdff" stroke="#9fc6e3" stroke-width="2"/>' +
+        '<rect x="19.5" y="' + top + '" width="21" height="' + hj + '" fill="#fff3cf"/><rect x="19.5" y="' + (top - 7) + '" width="21" height="7" rx="1.5" fill="#6a52b0"/>' +
+        '<path d="M25 142 h10 l-2 10 h-6 z" fill="#cfe3f2" stroke="#9fc6e3" stroke-width="1.5"/><rect x="28.5" y="152" width="3" height="10" rx="1.5" fill="#9fc6e3"/></svg>';
     }
-    dosis.addEventListener('input', calcular); cant.addEventListener('input', calcular); calcular();
-
-    const tipo = document.getElementById('prep-tipo'), bloque = document.getElementById('bloque-fortificacion');
-    const fortificador = document.getElementById('prep-fortificador');
-    function revisarTipo() {
-      const fort = tipo.value.toLowerCase().includes('fortific');
+    function pintar() {
+      var t = tipoActual().toLowerCase(), fort = t.indexOf('fortific') >= 0;
       bloque.hidden = !fort; fortificador.required = fort;
-      document.querySelectorAll('.chip-tipo').forEach(b => b.classList.toggle('elegido', b.dataset.tipo === tipo.value));
+      document.querySelectorAll('.tipos-rapidos .chip-tipo').forEach(function (b) { b.classList.toggle('elegido', !otro.value.trim() && b.dataset.tipo === tipo.value); });
+      otro.classList.toggle('elegido', !!otro.value.trim());
+      document.querySelectorAll('#prep-cadas [data-h]').forEach(function (b) { b.classList.toggle('elegido', b.dataset.h === cada.value); });
+      var d = parseFloat(dosis.value), c = parseInt(cada.value, 10), n = parseInt(cant.value, 10);
+      total.textContent = d > 0 && n > 0 ? 'Total: ' + (Math.round(d * n * 10) / 10) + ' ml' : '';
+      if (!(d > 0 && c > 0 && n > 0 && primera.value)) { vista.innerHTML = '<p class="nota">Complete dosis, frecuencia y hora para ver la vista previa.</p>'; return; }
+      var ini = aMin(primera.value), ent = aMin(hora.value || primera.value);
+      if (ini < ent) ini += 1440;
+      var horas = [], fuera = [];
+      for (var i = 0; i < n; i++) { var m = ini + i * c * 60; horas.push(aHora(m)); if (m >= ent + 1440) fuera.push(i + 1); }
+      vista.innerHTML = figura(d) + '<div class="d-ml">' + (Math.round(d * 10) / 10) + ' ml</div>' +
+        '<div><b>' + (d > JERINGA_HASTA ? 'Mamadera' : 'Jeringa') + '</b> · ' + (d > JERINGA_HASTA ? 'más de 20 ml' : 'hasta 20 ml') + '</div>' +
+        '<div class="nota">Dosis a las ' + horas.join(', ') + '</div>' +
+        '<div class="nota">Vence a las ' + aHora(ent) + ' del día siguiente (24 h de entregada)</div>' +
+        (fuera.length ? '<div class="d-alerta">' + (fuera.length > 1 ? 'Las dosis ' + fuera.join(', ') + ' caen' : 'La dosis ' + fuera[0] + ' cae') + ' después del vencimiento: conviene preparar de nuevo.</div>' : '');
     }
-    document.querySelectorAll('.chip-tipo').forEach(b => b.addEventListener('click', () => { tipo.value = b.dataset.tipo; revisarTipo(); }));
-    tipo.addEventListener('input', revisarTipo); revisarTipo();
+    document.querySelectorAll('.tipos-rapidos .chip-tipo').forEach(function (b) { b.addEventListener('click', function () { tipo.value = b.dataset.tipo; otro.value = ''; pintar(); }); });
+    document.querySelectorAll('#prep-cadas [data-h]').forEach(function (b) { b.addEventListener('click', function () { cada.value = b.dataset.h; cada.dispatchEvent(new Event('input')); }); });
+    cada.addEventListener('input', function () { var c = parseInt(cada.value, 10); if (c > 0) cant.value = Math.max(1, Math.floor(24 / c)); pintar(); });
+    primera.addEventListener('input', function () { tocadaPrimera = true; pintar(); });
+    hora.addEventListener('input', function () { if (!tocadaPrimera) primera.value = hora.value; pintar(); });
+    $('#prep-ya').addEventListener('click', function () { var d = new Date(); primera.value = pad(d.getHours()) + ':' + pad(d.getMinutes()); tocadaPrimera = true; pintar(); });
+    [otro, dosis, cant].forEach(function (x) { x.addEventListener('input', pintar); });
+    {% if reformula and reformula.tipo_preparacion not in tipos_rapidos %}otro.value = {{ reformula.tipo_preparacion | tojson }};{% endif %}
+    pintar();
   })();
 </script>
 {% endblock %}

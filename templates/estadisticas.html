@@ -253,6 +253,7 @@
   <div class="cifra"><span>{{ d.prep_formula }}</span>🍼 Con leche de fórmula</div>
   <div class="cifra"><span>{{ d.prep_servicio.get('maternidad', 0) }}</span>🤱 Para maternidad</div>
   <div class="cifra"><span>{{ d.prep_servicio.get('neonatologia', 0) }}</span>🏥 Para neonatología</div>
+  <div class="cifra"><span>{{ d.prep_servicio.get('pediatria', 0) }}</span>🧸 Para pediatría</div>
 </div>
 {% if d.prep_tipo %}
 <section class="tarjeta">
