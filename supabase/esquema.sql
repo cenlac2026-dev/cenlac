@@ -182,6 +182,8 @@ ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS indicado_por TEXT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS hora_primera_dosis TEXT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS frecuencia_horas INTEGER;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS reemplazada_por BIGINT;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS alta_fecha_hora TEXT;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS alta_usuario_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'preparaciones_servicio_check'

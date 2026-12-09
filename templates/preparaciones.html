@@ -4,32 +4,18 @@
 {% from "_conjunto.html" import agentes_conjunto with context %}
 {% from "_dosis.html" import figura, mamadera, jeringa, icono %}
 {% set volver = request.full_path.rstrip('?') %}
-<div class="encabezado">
-  <div>
-    <h1>🧪 Preparaciones</h1>
-    <a class="d-ir" href="#consulta">Consultar entregas por paciente</a>
-  </div>
-  <div class="mini-cifras">
-    <span><b>{{ resumen.cantidad }}</b>preparaciones hoy</span>
-    <span><b>{{ resumen.entregadas }}</b>dosis entregadas hoy</span>
-    <span><b>{{ resumen.ml_entregados | ml }}</b>administrados hoy</span>
-    <span><b>{{ resumen.devueltas }}</b>devueltas o vencidas{% if resumen.devueltas %}<small>{{ resumen.ml_descartados | ml }} descartados</small>{% endif %}</span>
-    <span><b class="{{ 'd-rojo' if resumen.a_resolver }}">{{ resumen.a_resolver }}</b>a resolver</span>
-  </div>
+<div class="encabezado d-cabeza">
+  <h1>🧪 Preparaciones</h1>
+  <a class="boton d-indicar" id="btn-indicar" href="{{ url_for('preparaciones', nueva=1) }}#nueva" aria-controls="nueva" aria-expanded="{{ 'true' if nueva_abierta else 'false' }}"><span aria-hidden="true">＋</span> Nueva indicación</a>
 </div>
 
-<div class="d-leyenda">
-  <span class="d-ley-fig">{{ mamadera(90, 'ley') }}<span><b>Mamadera</b> para dosis de más de 20 ml</span></span>
-  <span class="d-ley-fig">{{ jeringa(5) }}<span><b>Jeringa</b> para dosis de hasta 20 ml</span></span>
-  <span>Un clic en un horario entrega la dosis: queda verde 8 h y después vuelve a quedar libre. Tocá un horario ya registrado para marcarlo como devuelto o vencido. Cada preparación vence a las 24 h de entregada.</span>
-</div>
-
-<section class="formulario d-nueva" id="nueva">
+<section class="formulario d-nueva" id="nueva"{{ "" if nueva_abierta else " hidden" }}>
 <form method="post" id="form-preparacion" autocomplete="off">
   {% if reformula %}<input type="hidden" name="reformula" value="{{ reformula.id }}">{% endif %}
   <div class="d-form">
   <div>
-  <h2 id="form-titulo">{{ 'Nueva indicación para ' ~ reformula.bebe_nombre ~ ' ' ~ reformula.bebe_apellido if reformula else 'Nueva preparación' }}</h2>
+  <div class="d-panel-cab"><h2 id="form-titulo">{{ 'Nueva indicación para ' ~ reformula.bebe_nombre ~ ' ' ~ reformula.bebe_apellido if reformula else 'Nueva indicación' }}</h2>
+    <a class="d-cerrar" id="nueva-cerrar" href="{{ url_for('preparaciones') }}">✕ Cerrar</a></div>
   <fieldset>
     <legend>🍼 Preparación</legend>
     <div class="tipos-rapidos" role="group" aria-label="Tipos frecuentes">
@@ -78,7 +64,7 @@
     {{ agentes_conjunto("prep") }}
     <div class="acciones">
       <button type="submit">💾 {{ 'Guardar nueva indicación' if reformula else 'Guardar preparación y armar horarios' }}</button>
-      {% if reformula %}<a href="{{ url_for('preparaciones') }}">Cancelar</a>{% endif %}
+      <a href="{{ url_for('preparaciones') }}" class="d-cancelar">Cancelar</a>
       <span id="prep-total" class="nota"></span>
     </div>
   </fieldset>
@@ -93,25 +79,26 @@
 </form>
 </section>
 
-<div class="encabezado">
-  <h2>Preparaciones en curso</h2>
+<div class="encabezado" id="prescripciones">
+  <h2>Prescripciones</h2>
   <div class="d-chips">
     {% for k, v in [('', 'Todas')] + SERVICIOS.items() | list + [('mamaderas', 'Mamaderas'), ('jeringas', 'Jeringas'), ('vencidos', 'Con vencidos o devoluciones')] %}
       <a class="chip-tipo{{ ' elegido' if filtro == k }}" href="{{ url_for('preparaciones', servicio=k or None) }}">{{ v }}{% if k in cuenta_filtro %} ({{ cuenta_filtro[k] }}){% endif %}</a>
     {% endfor %}
   </div>
 </div>
-<form method="post" action="{{ url_for('equipo_entregas') }}" class="d-equipo{{ ' activo' if equipo }}" id="equipo">
-  <input type="hidden" name="volver" value="{{ volver }}">
-  {% if equipo %}<p class="d-equipo-ya">👥 Cada dosis que entregues cuenta también para <b>{{ equipo | map(attribute=1) | join(' y ') }}</b>.</p>{% endif %}
-  {{ agentes_conjunto("equipo", equipo | map(attribute=1) | list, "👥 Entrego las dosis con:") }}
-  <button type="submit" class="secundario d-chico">{{ 'Cambiar' if equipo else 'Listo' }}</button>
-</form>
-<div class="d-simbolos" aria-label="Qué significa cada color">
-  {% for c, t in [('pend', 'Pendiente'), ('prox', 'Próxima'), ('dada', 'Entregada (8 h)'), ('libre', 'Libre de nuevo'), ('atr', 'Atrasada'), ('dev', 'Devuelta'), ('venc', 'Vencida'), ('fuera', 'Pasa las 24 h')] %}
-    <span><span class="d-toma {{ c }}">{{ icono(c) }}</span>{{ t }}</span>
-  {% endfor %}
-</div>
+<details class="d-ayuda"><summary>¿Qué significa cada color?</summary>
+  <div class="d-leyenda">
+    <span class="d-ley-fig">{{ mamadera(90, 'ley') }}<span><b>Mamadera</b> para dosis de más de 20 ml</span></span>
+    <span class="d-ley-fig">{{ jeringa(5) }}<span><b>Jeringa</b> para dosis de hasta 20 ml</span></span>
+    <div class="d-simbolos">
+      {% for c, t in [('pend', 'Pendiente'), ('prox', 'Próxima'), ('dada', 'Entregada (8 h)'), ('libre', 'Libre de nuevo'), ('atr', 'Atrasada'), ('dev', 'Devuelta'), ('venc', 'Vencida'), ('fuera', 'Pasa las 24 h')] %}
+        <span><span class="d-toma {{ c }}">{{ icono(c) }}</span>{{ t }}</span>
+      {% endfor %}
+    </div>
+    <span>Un clic en un horario entrega la dosis: queda verde 8 h y después vuelve a quedar libre. Tocá un horario ya registrado para marcarlo como devuelto o vencido. Cada preparación vence a las 24 h de entregada.</span>
+  </div>
+</details>
 
 {% if tarjetas %}
 <div class="d-preps">
@@ -128,7 +115,10 @@
       {% if p.observaciones %}<div class="d-info">Obs.: {{ p.observaciones }}</div>{% endif %}
       <div class="d-datos">{{ t.usadas }} de {{ p.cantidad_dosis }} entregadas{% if t.descartadas %} · {{ t.descartadas }} devuelta{{ 's' if t.descartadas > 1 }} o vencida{{ 's' if t.descartadas > 1 }} ({{ t.ml_descartados | ml }}){% endif %}</div>
       <div class="d-barra"><i style="width:{{ (t.usadas / p.cantidad_dosis * 100) | round(1) }}%"></i><i class="d" style="width:{{ (t.descartadas / p.cantidad_dosis * 100) | round(1) }}%"></i></div>
-      <a class="secundario boton d-chico" href="{{ url_for('preparaciones', reformular=p.id) }}#nueva">Reformular indicación</a>
+      <div class="d-botones">
+        <a class="secundario boton d-chico" href="{{ url_for('preparaciones', reformular=p.id) }}#nueva">Reformular indicación</a>
+        <a class="boton d-chico d-alta-b" href="{{ url_for('preparaciones', servicio=filtro or None, alta=p.id) }}#prep-{{ p.id }}">🏠 Alta</a>
+      </div>
     </div>
     {% if t.vencida %}
       <div class="d-vence mal"><span>Venció a las {{ t.vence.strftime('%H:%M') }}{% if t.vence_dia %} ({{ t.vence_dia }}){% endif %}{% if t.sin_usar %} · {{ t.sin_usar }} dosis sin usar{% endif %}</span>
@@ -152,6 +142,16 @@
       {% endfor %}
       <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button></form></li>
     </ul>
+    {% if alta_abierta == p.id %}{% set pendientes = t.tomas | selectattr('clase', 'in', ['pend', 'prox', 'atr', 'libre']) | list | length %}
+    <form method="post" action="{{ url_for('alta_preparacion', prep_id=p.id) }}" class="d-alta-f">
+      <input type="hidden" name="volver" value="{{ volver }}">
+      <p>Alta de {{ p.bebe_nombre }} {{ p.bebe_apellido }}</p>
+      <label>Fecha<input type="date" name="fecha" value="{{ hoy }}" required></label>
+      <label>Hora<input type="time" name="hora" value="{{ hora_ahora }}" required autofocus></label>
+      <p class="nota">{% if pendientes %}{{ 'Las ' ~ pendientes ~ ' dosis que quedan' if pendientes > 1 else 'La dosis que queda' }} sin entregar se cierra{{ 'n' if pendientes > 1 }} con el alta (no cuenta{{ 'n' if pendientes > 1 }} como vencida{{ 's' if pendientes > 1 }}).{% else %}No quedan dosis por entregar.{% endif %} La prescripción sale de la lista.</p>
+      <div class="acciones"><button type="submit" class="d-ok">Registrar alta</button><a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ p.id }}">Cancelar</a></div>
+    </form>
+    {% endif %}
     {% for x in t.tomas if abrir == p.id ~ '-' ~ x.numero %}
     <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}" class="d-editor">
       <input type="hidden" name="volver" value="{{ volver }}">
@@ -175,12 +175,21 @@
 {% endfor %}
 </div>
 {% else %}
-<div class="vacio-grande"><div>🧪</div><p>No hay preparaciones en curso{% if filtro %} con este filtro{% endif %}.</p></div>
+<div class="vacio-grande"><div>🧪</div><p>No hay prescripciones en curso{% if filtro %} con este filtro{% endif %}.</p></div>
+{% endif %}
+{% if altas %}
+<details class="d-altas" id="altas"{{ ' open' if request.args.get('ver_altas') }}><summary>🏠 Altas registradas ({{ altas | length }})</summary>
+  <ul>{% for a in altas %}
+    <li><b>{{ a.bebe_nombre }} {{ a.bebe_apellido }}</b><span class="etiqueta serv-{{ a.servicio }}">{{ SERVICIOS[a.servicio] }}</span>
+      <span>Alta {{ a.alta_fecha_hora[8:10] }}/{{ a.alta_fecha_hora[5:7] }} {{ a.alta_fecha_hora[11:16] }}{% if a.alta_nombre %} · registró {{ a.alta_nombre }}{% endif %} · {{ a.entregadas }} de {{ a.cantidad_dosis }} dosis entregadas</span>
+      <form method="post" action="{{ url_for('deshacer_alta', prep_id=a.id) }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-link">Deshacer alta</button></form></li>
+  {% endfor %}</ul>
+</details>
 {% endif %}
 
 <section class="tarjeta d-consulta" id="consulta">
   <div class="encabezado">
-    <h2>Consulta de entregas por paciente</h2>
+    <h2>Listado de entregas</h2>
     <div class="d-chips">{% for t, d0, d1 in consulta.rapidos %}<a class="chip-tipo{{ ' elegido' if consulta.desde == d0 and consulta.hasta == d1 }}" href="{{ url_for('preparaciones', desde=d0, hasta=d1, c_servicio=consulta.servicio or None, estado=consulta.estado or None, paciente=consulta.paciente or None, modo=consulta.modo) }}#consulta">{{ t }}</a>{% endfor %}</div>
   </div>
   <form method="get" action="{{ url_for('preparaciones') }}#consulta" class="grilla d-filtros">
@@ -243,16 +252,55 @@
   </div>
 </section>
 
-{% if hecho %}
-<div class="d-tostada" id="tostada" role="status">
-  <span>{{ hecho.bebe_nombre }}: dosis {{ hecho.numero }} entregada a las {{ hecho.fecha_hora[11:16] }}{% if hecho.agente2_nombre %} por {{ quienes(hecho) }}{% endif %}</span>
-  <form method="post" action="{{ url_for('cambiar_entrega', ent_id=hecho.id, accion='deshacer') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit">Deshacer</button></form>
-  <a href="{{ url_for('preparaciones', servicio=filtro or None, abrir=hecho.preparacion_id ~ '-' ~ hecho.numero) }}#prep-{{ hecho.preparacion_id }}">Otras opciones</a>
-</div>
-<script>setTimeout(function () { var t = document.getElementById('tostada'); if (t) t.classList.add('fuera'); }, 7000);</script>
+{% if hecho %}{% set h0 = hecho[0] %}{% set ids = hecho | map(attribute='id') | join(',') %}
+<section class="d-hoja" id="entrega" role="status" aria-label="Entrega registrada">
+  <div class="d-hoja-cab">
+    <p>{{ icono('dada') }}<span>{{ h0.bebe_nombre }} {{ h0.bebe_apellido }}: dosis {{ h0.numero }} entregada a las {{ h0.fecha_hora[11:16] }}</span></p>
+    <form method="post" action="{{ url_for('deshacer_entregas') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="ids" value="{{ ids }}"><button type="submit" class="d-link">Deshacer{{ ' todo' if hecho | length > 1 }}</button></form>
+  </div>
+  {% if hecho | length > 1 %}<p class="d-hoja-tambien">También entregadas: {% for e in hecho[1:] %}{{ e.bebe_nombre }} {{ e.bebe_apellido }} (dosis {{ e.numero }}){{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <h3>👥 Preparación y entrega conjunta</h3>
+  <p class="nota">Tocá quién preparó y entregó con vos. Queda elegido para las próximas dosis y cuenta para cada uno en Estadísticas.</p>
+  {% set en_equipo = equipo | map(attribute=0) | list %}
+  <div class="d-chips">
+    <span class="d-ag yo">✓ {{ g.usuario.nombre }} (yo)</span>
+    {% for u in companeros %}
+    <form method="post" action="{{ url_for('equipo_entregas') }}" class="en-linea">
+      <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="aplicar" value="{{ ids }}"><input type="hidden" name="agente" value="{{ u.id }}">
+      <button type="submit" class="d-ag{{ ' on' if u.id in en_equipo }}" aria-pressed="{{ 'true' if u.id in en_equipo else 'false' }}">{{ '✓' if u.id in en_equipo else '+' }} {{ u.nombre }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% if coincidentes %}
+  <form method="post" action="{{ url_for('entregar_tambien') }}">
+    <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="hecho" value="{{ ids }}">
+    <h3>🕒 Otros pacientes con dosis a la misma hora</h3>
+    <p class="nota">Ya vienen marcados: destildá los que no se entregan ahora.</p>
+    <ul class="d-coinc">{% for t, x in coincidentes %}
+      <li><label><input type="checkbox" name="toma" value="{{ t.p.id }}-{{ x.numero }}" checked>{{ figura(t.p.dosis_ml, 'c' ~ t.p.id ~ '-' ~ x.numero) }}
+        <span>{{ t.p.bebe_nombre }} {{ t.p.bebe_apellido }}<small>{{ t.p.dosis_ml | ml }} · {{ t.p.tipo_preparacion }} · {{ SERVICIOS[t.p.servicio] }}</small></span>
+        <span class="hh">{{ x.prog.strftime('%H:%M') }}</span></label></li>
+    {% endfor %}</ul>
+    <div class="acciones"><button type="submit">Entregar también</button>
+      <a class="secundario boton" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ h0.preparacion_id }}">Listo</a>
+      <a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=h0.preparacion_id ~ '-' ~ h0.numero) }}#prep-{{ h0.preparacion_id }}">Otras opciones</a></div>
+  </form>
+  {% else %}
+  <div class="acciones"><a class="secundario boton" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ h0.preparacion_id }}">Listo</a>
+    <a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=h0.preparacion_id ~ '-' ~ h0.numero) }}#prep-{{ h0.preparacion_id }}">Otras opciones</a></div>
+  {% endif %}
+</section>
 {% endif %}
 
 <script>
+  (function () {
+    var panel = document.getElementById('nueva'), btn = document.getElementById('btn-indicar');
+    function abrir() { panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); panel.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    function cerrar() { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    btn.addEventListener('click', function (e) { e.preventDefault(); if (panel.hidden) abrir(); else cerrar(); });
+    document.getElementById('nueva-cerrar').addEventListener('click', function (e) { if (!{{ 'true' if reformula else 'false' }}) { e.preventDefault(); cerrar(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden && !{{ 'true' if reformula else 'false' }}) cerrar(); });
+  })();
   (function () {
     var JERINGA_HASTA = {{ JERINGA_HASTA }};
     var $ = function (s) { return document.querySelector(s); };

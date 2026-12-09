@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 LIBERA = timedelta(hours=8)       # una dosis entregada vuelve a quedar libre a las 8 horas
 VIDA = timedelta(hours=24)        # la preparación vence a las 24 horas de entregada
 TOLERANCIA = timedelta(minutes=30)  # pasado este margen, una dosis sin entregar figura atrasada
+VENTANA_JUNTAS = timedelta(minutes=30)  # otras dosis del mismo horario que se ofrecen para entregar juntas
 JERINGA_HASTA = 20                # hasta 20 ml se muestra jeringa; más de 20 ml, mamadera
 MOTIVOS = ["Bebé en ayuno", "Cambio de indicación", "Alta o traslado", "Bebé no la tomó completa", "Otro"]
 FMT = "%Y-%m-%d %H:%M"
