@@ -101,6 +101,12 @@
     {% endfor %}
   </div>
 </div>
+<form method="post" action="{{ url_for('equipo_entregas') }}" class="d-equipo{{ ' activo' if equipo }}" id="equipo">
+  <input type="hidden" name="volver" value="{{ volver }}">
+  {% if equipo %}<p class="d-equipo-ya">👥 Cada dosis que entregues cuenta también para <b>{{ equipo | map(attribute=1) | join(' y ') }}</b>.</p>{% endif %}
+  {{ agentes_conjunto("equipo", equipo | map(attribute=1) | list, "👥 Entrego las dosis con:") }}
+  <button type="submit" class="secundario d-chico">{{ 'Cambiar' if equipo else 'Listo' }}</button>
+</form>
 <div class="d-simbolos" aria-label="Qué significa cada color">
   {% for c, t in [('pend', 'Pendiente'), ('prox', 'Próxima'), ('dada', 'Entregada (8 h)'), ('libre', 'Libre de nuevo'), ('atr', 'Atrasada'), ('dev', 'Devuelta'), ('venc', 'Vencida'), ('fuera', 'Pasa las 24 h')] %}
     <span><span class="d-toma {{ c }}">{{ icono(c) }}</span>{{ t }}</span>
@@ -149,13 +155,15 @@
     {% for x in t.tomas if abrir == p.id ~ '-' ~ x.numero %}
     <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}" class="d-editor">
       <input type="hidden" name="volver" value="{{ volver }}">
-      <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ p.dosis_ml | ml }}{% if x.evento and x.evento.usuario_nombre %} · registró {{ x.evento.usuario_nombre }}{% endif %}</p>
+      <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ p.dosis_ml | ml }}{% if x.evento and x.evento.usuario_nombre %} · {{ 'entregó' if x.evento.estado == 'entregada' else 'registró' }} {{ quienes(x.evento) }}{% endif %}</p>
       <label>Hora<input type="time" name="hora" value="{{ x.evento.fecha_hora[11:16] if x.evento else hora_ahora }}"></label>
+      {% set ya = [x.evento.agente2_nombre, x.evento.agente3_nombre] | select | list if x.evento and x.evento.estado == 'entregada' else equipo | map(attribute=1) | list %}
+      <div class="d-ed-agentes">{{ agentes_conjunto("ed", ya, "👥 La entregaron:") }}</div>
       <div class="d-acc">
         <button type="submit" name="accion" value="entregar" class="d-ac dada{{ ' on' if x.clase in ['dada', 'libre'] }}">{{ icono('dada') }}Entregada</button>
-        <button type="submit" name="accion" value="devolver" class="d-ac dev{{ ' on' if x.clase == 'dev' }}">{{ icono('dev') }}Devuelta</button>
-        <button type="submit" name="accion" value="vencer" class="d-ac venc{{ ' on' if x.clase == 'venc' }}">{{ icono('venc') }}Vencida</button>
-        {% if x.evento %}<button type="submit" name="accion" value="quitar" class="d-link">Quitar registro</button>{% endif %}
+        <button type="submit" name="accion" value="devolver" formnovalidate class="d-ac dev{{ ' on' if x.clase == 'dev' }}">{{ icono('dev') }}Devuelta</button>
+        <button type="submit" name="accion" value="vencer" formnovalidate class="d-ac venc{{ ' on' if x.clase == 'venc' }}">{{ icono('venc') }}Vencida</button>
+        {% if x.evento %}<button type="submit" name="accion" value="quitar" formnovalidate class="d-link">Quitar registro</button>{% endif %}
         <a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ p.id }}">Cerrar</a>
       </div>
     </form>
@@ -197,7 +205,7 @@
     <td data-l="Preparación">{{ e.tipo_preparacion }}</td>
     <td data-l="Dosis" class="num">{{ e.dosis_ml | ml }}<small>{{ f.envase }}</small></td>
     <td data-l="Horario" class="t">{{ f.prog.strftime('%H:%M') }}</td>
-    <td data-l="Registró">{{ e.usuario_nombre or '—' }}</td>
+    <td data-l="Entregó">{{ quienes(e) if e.usuario_nombre else '—' }}</td>
     <td data-l="Devolución">
       {% if e.estado == 'devuelta' %}
         <div class="d-dev-ok"><span class="d-tag-dev">{{ icono('dev') }}Devuelta{% if e.devuelta_hora %} {{ e.devuelta_hora[11:16] }}{% endif %}</span>
@@ -213,7 +221,7 @@
 
   <div class="tabla-contenedor">
   <table class="d-tabla{{ ' agrupada' if consulta.grupos is not none }}">
-    <thead><tr><th>Fecha</th><th>Entrega</th>{% if consulta.grupos is none %}<th>Bebé</th>{% endif %}<th>Servicio</th><th>Preparación</th><th class="num">Dosis</th><th>Horario</th><th>Registró</th><th>Devolución</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Entrega</th>{% if consulta.grupos is none %}<th>Bebé</th>{% endif %}<th>Servicio</th><th>Preparación</th><th class="num">Dosis</th><th>Horario</th><th>Entregó</th><th>Devolución</th></tr></thead>
     <tbody>
     {% if not consulta.filas %}
       <tr><td colspan="9" class="vacio">No hay entregas en esas fechas.</td></tr>
@@ -237,7 +245,7 @@
 
 {% if hecho %}
 <div class="d-tostada" id="tostada" role="status">
-  <span>{{ hecho.bebe_nombre }}: dosis {{ hecho.numero }} entregada a las {{ hecho.fecha_hora[11:16] }}</span>
+  <span>{{ hecho.bebe_nombre }}: dosis {{ hecho.numero }} entregada a las {{ hecho.fecha_hora[11:16] }}{% if hecho.agente2_nombre %} por {{ quienes(hecho) }}{% endif %}</span>
   <form method="post" action="{{ url_for('cambiar_entrega', ent_id=hecho.id, accion='deshacer') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit">Deshacer</button></form>
   <a href="{{ url_for('preparaciones', servicio=filtro or None, abrir=hecho.preparacion_id ~ '-' ~ hecho.numero) }}#prep-{{ hecho.preparacion_id }}">Otras opciones</a>
 </div>

@@ -1,15 +1,15 @@
 {# Selector "1, 2 o 3 agentes" para cualquier tarea. La tarea cuenta para cada agente en Estadísticas y Cierre. #}
-{% macro agentes_conjunto(sufijo) %}
+{% macro agentes_conjunto(sufijo, elegidos=[], titulo="👥 Agentes que la realizaron:") %}{% set n_ini = (elegidos | length) + 1 %}
 <div class="conjunto" id="conjunto-{{ sufijo }}">
   <div class="opciones">
-    <span>👥 Agentes que la realizaron:</span>
-    <label class="opcion"><input type="radio" name="agentes_cantidad" value="1" checked> 1 (solo yo)</label>
-    <label class="opcion"><input type="radio" name="agentes_cantidad" value="2"> 2</label>
-    <label class="opcion"><input type="radio" name="agentes_cantidad" value="3"> 3</label>
+    <span>{{ titulo }}</span>
+    <label class="opcion"><input type="radio" name="agentes_cantidad" value="1" {{ 'checked' if n_ini == 1 }}> 1 (solo yo)</label>
+    <label class="opcion"><input type="radio" name="agentes_cantidad" value="2" {{ 'checked' if n_ini == 2 }}> 2</label>
+    <label class="opcion"><input type="radio" name="agentes_cantidad" value="3" {{ 'checked' if n_ini == 3 }}> 3</label>
   </div>
   <div class="grilla conjunto-nombres" hidden>
-    <label data-n="2">Segundo agente *<input name="agente2" list="agentes-{{ sufijo }}" autocomplete="off" placeholder="Escriba y elija de la lista"></label>
-    <label data-n="3">Tercer agente *<input name="agente3" list="agentes-{{ sufijo }}" autocomplete="off" placeholder="Escriba y elija de la lista"></label>
+    <label data-n="2">Segundo agente *<input name="agente2" value="{{ elegidos[0] if elegidos | length > 0 }}" list="agentes-{{ sufijo }}" autocomplete="off" placeholder="Escriba y elija de la lista"></label>
+    <label data-n="3">Tercer agente *<input name="agente3" value="{{ elegidos[1] if elegidos | length > 1 }}" list="agentes-{{ sufijo }}" autocomplete="off" placeholder="Escriba y elija de la lista"></label>
     <p class="nota ancho">Se suma a las estadísticas de cada agente.</p>
   </div>
   <datalist id="agentes-{{ sufijo }}">{% for nombre in nombres_agentes() %}<option value="{{ nombre }}">{% endfor %}</datalist>

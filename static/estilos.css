@@ -640,3 +640,15 @@ button.d-link:hover { background: none; color: var(--rosa-oscuro); transform: no
   .d-prep { grid-template-columns: 78px minmax(0, 1fr); }
   .d-fig svg { height: 120px; }
 }
+/* Entregas de dosis en conjunto (2 o 3 agentes) */
+.d-equipo { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: var(--superficie); border: 1.5px dashed var(--borde); border-radius: 18px; padding: 8px 14px; margin: 0 0 14px; }
+.d-equipo.activo { background: var(--ok-claro); border: 1.5px solid #9fd3b6; }
+.d-equipo .conjunto { flex: 1 1 420px; }
+.d-equipo .opciones { margin-top: 0; }
+.d-equipo-ya { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ok); }
+.d-ed-agentes { flex: 1 1 100%; }
+.d-ed-agentes .opciones { margin-top: 0; }
+.d-editor .d-ed-agentes label { flex: initial; }
+.d-ed-agentes .opcion, .d-equipo .opcion { padding: 5px 12px; }
+.d-equipo .conjunto-nombres .nota, .d-ed-agentes .conjunto-nombres .nota { display: none; }
+.d-ed-agentes .conjunto-nombres { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

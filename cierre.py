@@ -24,7 +24,10 @@ TAREAS_AGENTE = [
     ("preparaciones", "Preparaciones", "preparaciones", "fecha", (230, 185, 60)),
     ("actividades", "Otras actividades", "actividades", "fecha_hora", (108, 191, 143)),
     ("controles", "Controles de bebés", "controles_bebe", "fecha", (242, 155, 181)),
+    ("dosis", "Dosis entregadas", "entregas_dosis", "fecha_hora", (232, 142, 92)),
 ]
+# Condición extra por tarea: de las dosis solo cuentan las entregadas (no las devueltas ni las vencidas).
+FILTRO_TAREA = {"dosis": " AND estado = 'entregada'"}
 AGENTES_EXTRA = ("agente2_id", "agente3_id")  # tareas hechas por 2 o 3 agentes
 ROLES_AGENTE = {"admin": "Administrador", "jefe": "Jefe", "agente": "Agente", "consulta": "Consulta"}
 
@@ -36,9 +39,10 @@ def por_agente(db, clave):
     # Quien cargó cada registro y, si la tarea se hizo en conjunto, el segundo y tercer agente: cuenta para cada uno.
     consultas = []
     for k, _, tabla, col, _ in TAREAS_AGENTE:
-        consultas.append(f"SELECT usuario_id, '{k}' FROM {tabla} WHERE substr({col}, 1, {len(clave)}) = ?")
+        filtro = FILTRO_TAREA.get(k, "")
+        consultas.append(f"SELECT usuario_id, '{k}' FROM {tabla} WHERE substr({col}, 1, {len(clave)}) = ?{filtro}")
         for extra in AGENTES_EXTRA:
-            consultas.append(f"SELECT {extra}, '{k}' FROM {tabla} WHERE {extra} IS NOT NULL AND substr({col}, 1, {len(clave)}) = ?")
+            consultas.append(f"SELECT {extra}, '{k}' FROM {tabla} WHERE {extra} IS NOT NULL AND substr({col}, 1, {len(clave)}) = ?{filtro}")
     union = " UNION ALL ".join(consultas)
     vacio = lambda: {k: 0 for k, *_ in TAREAS_AGENTE}
     conteo = {}
@@ -686,7 +690,7 @@ def generar_pdf(d):
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*SUAVE)
     pdf.multi_cell(0, 4.2, f"Porcentaje del total de registros del mes ({num(ag['total'])}) que cargó cada usuario: madres registradas, "
-                           "extracciones y estímulos, preparaciones, otras actividades y controles de bebés. "
+                           "extracciones y estímulos, preparaciones, otras actividades, controles de bebés y dosis entregadas. "
                            "Las tareas hechas por 2 o 3 agentes cuentan para cada uno. "
                            "Figuran todos los usuarios activos; con 0 % quienes no cargaron registros en el mes.",
                    new_x="LMARGIN", new_y="NEXT")
@@ -694,10 +698,10 @@ def generar_pdf(d):
     pdf.ln(2)
     if ag["filas"]:
         pdf.grafico_agentes(ag)
-        pdf.tabla(["Agente", "Madres", "Extracc.", "Prepar.", "Activ.", "Controles", "Total", "%"],
+        pdf.tabla(["Agente", "Madres", "Extracc.", "Prepar.", "Activ.", "Controles", "Dosis", "Total", "%"],
                   [(f["nombre"][:34], *(num(f["cantidades"][k]) for k, *_ in TAREAS_AGENTE), num(f["total"]),
                     f"{f['pct']:g} %".replace(".", ",")) for f in ag["filas"]],
-                  (56, 18, 18, 18, 18, 18, 17, 17), ("LEFT",) + ("RIGHT",) * 7)
+                  (50, 16, 16, 16, 16, 17, 16, 16, 17), ("LEFT",) + ("RIGHT",) * 8)
     else:
         pdf.tabla(["Agente", "Total"], [], (130, 50))
 
