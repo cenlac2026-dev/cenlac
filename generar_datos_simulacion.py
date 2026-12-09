@@ -46,6 +46,7 @@ def conectar():
 
 def borrar(db):
     db.execute("DELETE FROM madres WHERE dni LIKE 'SIM%'")
+    db.execute("DELETE FROM entregas_dosis WHERE preparacion_id IN (SELECT id FROM preparaciones WHERE observaciones = ?)", (MARCA,))
     db.execute("DELETE FROM preparaciones WHERE observaciones = ?", (MARCA,))
     db.execute("DELETE FROM actividades WHERE descripcion LIKE ?", (f"{MARCA}%",))
     db.commit()
@@ -172,7 +173,7 @@ def generar(db, semilla=7):
                 "bebe_nombre, bebe_apellido, servicio, observaciones) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (dia.isoformat(), f"{rnd.randint(7, 20):02d}:{rnd.choice(['00', '15', '30', '45'])}", tipo, dosis,
                  frecuencia, cantidad, rnd.choice(BEBES), rnd.choice(APELLIDOS),
-                 rnd.choice(["neonatologia", "neonatologia", "maternidad"]), MARCA))
+                 rnd.choice(["neonatologia", "neonatologia", "maternidad", "pediatria"]), MARCA))
 
         # Otras actividades
         for _ in range(round(8 * crecimiento * dias / 30)):

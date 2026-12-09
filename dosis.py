@@ -1,0 +1,181 @@
+"""Dosis y tomas de las preparaciones: horarios de cada dosis, su estado y la consulta de entregas.
+
+Cada preparación tiene una hora de entrega (cuando sale preparada), una hora de primera dosis,
+una frecuencia en horas y una cantidad de dosis. Los horarios se calculan a partir de esos datos.
+Lo que pasa con cada dosis se guarda en la tabla entregas_dosis:
+- entregada: se entregó con un clic. Queda en verde 8 horas y después la dosis vuelve a quedar libre.
+- devuelta: volvió sin usarse.
+- vencida: no se usó dentro de las 24 horas de preparada y se descartó.
+"""
+import re
+from datetime import date, datetime, timedelta
+
+LIBERA = timedelta(hours=8)       # una dosis entregada vuelve a quedar libre a las 8 horas
+VIDA = timedelta(hours=24)        # la preparación vence a las 24 horas de entregada
+TOLERANCIA = timedelta(minutes=30)  # pasado este margen, una dosis sin entregar figura atrasada
+JERINGA_HASTA = 20                # hasta 20 ml se muestra jeringa; más de 20 ml, mamadera
+MOTIVOS = ["Bebé en ayuno", "Cambio de indicación", "Alta o traslado", "Bebé no la tomó completa", "Otro"]
+FMT = "%Y-%m-%d %H:%M"
+
+
+def a_fecha_hora(texto):
+    try:
+        return datetime.strptime(texto[:16], FMT)
+    except (TypeError, ValueError):
+        return None
+
+
+def frecuencia_horas(p):
+    """Horas entre dosis: la columna nueva o, en preparaciones viejas, el número escrito en la frecuencia."""
+    if p["frecuencia_horas"]:
+        return int(p["frecuencia_horas"])
+    m = re.search(r"\d+", p["frecuencia"] or "")
+    return int(m.group()) if m and 0 < int(m.group()) <= 24 else 3
+
+
+def momento_entrega(p):
+    return datetime.strptime(f"{p['fecha']} {p['hora_entrega']}", FMT)
+
+
+def momento_primera(p):
+    """Primera dosis: si la hora es anterior a la de entrega, es del día siguiente."""
+    entrega = momento_entrega(p)
+    hora = p["hora_primera_dosis"] or p["hora_entrega"]
+    primera = datetime.strptime(f"{p['fecha']} {hora}", FMT)
+    return primera + timedelta(days=1) if primera < entrega else primera
+
+
+def envase(ml):
+    return "Jeringa" if (ml or 0) <= JERINGA_HASTA else "Mamadera"
+
+
+def capacidad(ml):
+    """Tamaño del envase dibujado, para calcular cuánto se llena."""
+    escalas = (1, 3, 5, 10, 20) if (ml or 0) <= JERINGA_HASTA else (60, 120, 150, 250)
+    return next((c for c in escalas if ml <= c), escalas[-1])
+
+
+def eventos_por_toma(db, ids):
+    """{(preparacion_id, numero): [eventos en orden]} para las preparaciones pedidas."""
+    if not ids:
+        return {}
+    marcas = ", ".join("?" * len(ids))
+    filas = db.execute(
+        f"SELECT e.*, u.nombre AS usuario_nombre FROM entregas_dosis e LEFT JOIN usuarios u ON u.id = e.usuario_id "
+        f"WHERE e.preparacion_id IN ({marcas}) ORDER BY e.id", list(ids)).fetchall()
+    salida = {}
+    for f in filas:
+        salida.setdefault((f["preparacion_id"], f["numero"]), []).append(f)
+    return salida
+
+
+def armar_tarjeta(p, eventos, ahora):
+    """Datos de una preparación para dibujar su tarjeta: horarios, estado de cada dosis y vencimiento."""
+    cada = frecuencia_horas(p)
+    entrega, primera = momento_entrega(p), momento_primera(p)
+    vence = entrega + VIDA
+    tomas, primera_pendiente = [], None
+    for n in range(1, p["cantidad_dosis"] + 1):
+        prog = primera + timedelta(hours=cada * (n - 1))
+        lista = eventos.get((p["id"], n), [])
+        ultimo = lista[-1] if lista else None
+        entregas = [e for e in lista if e["estado"] == "entregada"]
+        if ultimo is not None:
+            hora = a_fecha_hora(ultimo["fecha_hora"])
+            if ultimo["estado"] == "entregada" and hora and ahora - hora >= LIBERA:
+                clase, texto = "libre", f"Libre de nuevo (última entrega {hora:%H:%M})"
+            elif ultimo["estado"] == "entregada":
+                clase, texto = "dada", f"Entregada {hora:%H:%M}" if hora else "Entregada"
+            elif ultimo["estado"] == "devuelta":
+                clase, texto = "dev", "Devuelta"
+            else:
+                clase, texto = "venc", "Vencida"
+        elif prog >= vence:
+            clase, texto = "fuera", "Pasa las 24 h de preparada"
+        elif ahora >= vence:
+            clase, texto = "vpend", "Venció sin usarse"
+        elif ahora > prog + TOLERANCIA:
+            clase, texto = "atr", "Atrasada"
+        else:
+            clase, texto = "pend", "Pendiente"
+        if clase == "pend" and primera_pendiente is None:
+            clase, texto, primera_pendiente = "prox", "Próxima", n
+        hora_ultimo = a_fecha_hora(ultimo["fecha_hora"]) if ultimo is not None else None
+        tomas.append({
+            "numero": n, "prog": prog, "clase": clase, "texto": texto, "evento": ultimo,
+            "otro_dia": prog.date() != ahora.date(), "dia": dia_relativo(prog.date(), ahora.date()),
+            "libre_a": (hora_ultimo + LIBERA) if clase == "dada" and hora_ultimo else None,
+            "veces": len(entregas),
+        })
+    usadas = sum(1 for t in tomas if t["clase"] in ("dada", "libre"))
+    descartadas = [t for t in tomas if t["clase"] in ("dev", "venc")]
+    sin_usar = [t for t in tomas if t["clase"] in ("vpend", "fuera")]
+    falta = vence - ahora
+    return {
+        "p": p, "cada": cada, "entrega": entrega, "primera": primera, "vence": vence, "tomas": tomas,
+        "vencida": falta <= timedelta(0), "por_vencer": timedelta(0) < falta <= timedelta(hours=3),
+        "falta": duracion(falta), "usadas": usadas, "descartadas": len(descartadas),
+        "ml_descartados": sum((t["evento"]["ml"] or p["dosis_ml"]) for t in descartadas),
+        "sin_usar": len(sin_usar), "envase": envase(p["dosis_ml"]), "capacidad": capacidad(p["dosis_ml"]),
+        "vence_dia": dia_relativo(vence.date(), ahora.date()),
+    }
+
+
+def dia_relativo(dia, hoy):
+    return {-1: "ayer", 0: "", 1: "mañana"}.get((dia - hoy).days, dia.strftime("%d/%m"))
+
+
+def duracion(delta):
+    minutos = max(0, int(delta.total_seconds() // 60))
+    h, m = divmod(minutos, 60)
+    return f"{h} h {m} min" if h and m else (f"{h} h" if h else f"{m} min")
+
+
+def estado_actual(db, prep_id, numero):
+    fila = db.execute("SELECT * FROM entregas_dosis WHERE preparacion_id = ? AND numero = ? ORDER BY id DESC LIMIT 1",
+                      (prep_id, numero)).fetchone()
+    return fila
+
+
+def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
+    """Entregas entre dos fechas (incluidas), con los datos de la preparación, de la más nueva a la más vieja."""
+    sql = ("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.servicio, p.tipo_preparacion, p.dosis_ml, "
+           "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, u.nombre AS usuario_nombre "
+           "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
+           "LEFT JOIN usuarios u ON u.id = e.usuario_id "
+           "WHERE e.estado != 'vencida' AND e.fecha_hora >= ? AND e.fecha_hora < ?")
+    params = [f"{desde} 00:00", f"{(date.fromisoformat(hasta) + timedelta(days=1)).isoformat()} 00:00"]
+    if servicio:
+        sql += " AND p.servicio = ?"
+        params.append(servicio)
+    if estado in ("entregada", "devuelta"):
+        sql += " AND e.estado = ?"
+        params.append(estado)
+    if paciente:
+        sql += " AND lower(p.bebe_nombre || ' ' || p.bebe_apellido) = ?"
+        params.append(paciente.lower())
+    filas = db.execute(sql + " ORDER BY e.fecha_hora DESC, e.id DESC", params).fetchall()
+    salida = []
+    for f in filas:
+        hora = a_fecha_hora(f["fecha_hora"])
+        prog = momento_primera(f) + timedelta(hours=frecuencia_horas(f) * (f["numero"] - 1))
+        salida.append({"e": f, "hora": hora, "prog": prog, "bebe": f"{f['bebe_nombre']} {f['bebe_apellido']}".strip(),
+                       "envase": envase(f["dosis_ml"])})
+    return salida
+
+
+def agrupar_por_paciente(filas):
+    grupos = {}
+    for f in filas:
+        grupos.setdefault(f["bebe"], []).append(f)
+    salida = []
+    for nombre in sorted(grupos, key=str.lower):
+        g = grupos[nombre]
+        dev = [f for f in g if f["e"]["estado"] == "devuelta"]
+        salida.append({
+            "nombre": nombre, "filas": g, "servicio": g[0]["e"]["servicio"],
+            "tipos": sorted({f["e"]["tipo_preparacion"] for f in g}),
+            "ml": sum(f["e"]["dosis_ml"] for f in g), "devueltas": len(dev),
+            "ml_devueltos": sum((f["e"]["ml"] or f["e"]["dosis_ml"]) for f in dev),
+        })
+    return salida

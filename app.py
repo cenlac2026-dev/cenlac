@@ -1,10 +1,11 @@
 """CENLAC - Registro de madres donantes del Centro de Lactancia N° 10."""
 import base64
 import os
+import re
 import socket
 import sqlite3
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -16,6 +17,7 @@ import archivos
 import basedatos
 import cierre
 import crecimiento
+import dosis
 import envivo
 import mensajes
 import usuarios
@@ -64,7 +66,7 @@ MODALIDADES = {"donante": "Donante", "extraccion": "Solo extracción"}
 INTERNACIONES = {"conjunta": "Internación conjunta en maternidad", "neonatologia": "Neonatología"}
 TIPOS_REGISTRO = {"extraccion": "Extracción", "estimulo": "Estímulo"}
 TIPOS_LECHE = {"calostro": "Calostro", "transicion": "De transición", "madura": "Madura"}
-SERVICIOS = {"maternidad": "Maternidad", "neonatologia": "Neonatología"}
+SERVICIOS = {"maternidad": "Maternidad", "neonatologia": "Neonatología", "pediatria": "Pediatría"}
 SUGERENCIAS_PREPARACION = ["Leche humana pasteurizada", "Leche humana fortificada", "Calostroterapia", "Leche de la propia madre", "Leche de fórmula"]
 TIPOS_RAPIDOS = ["Leche humana pasteurizada", "Leche humana fortificada", "Calostroterapia", "Leche de fórmula"]
 SUGERENCIAS_FORTIFICADOR = ["Fortificador de leche humana en polvo", "Fortificador líquido", "Módulo proteico",
@@ -171,11 +173,30 @@ CREATE TABLE IF NOT EXISTS preparaciones (
     cantidad_dosis INTEGER NOT NULL,
     bebe_nombre TEXT NOT NULL,
     bebe_apellido TEXT NOT NULL,
-    servicio TEXT NOT NULL CHECK (servicio IN ('maternidad', 'neonatologia')),
+    servicio TEXT NOT NULL CHECK (servicio IN ('maternidad', 'neonatologia', 'pediatria')),
     observaciones TEXT,
     fortificador TEXT,
-    concentracion TEXT
+    concentracion TEXT,
+    indicado_por TEXT,
+    hora_primera_dosis TEXT,
+    frecuencia_horas INTEGER,
+    reemplazada_por INTEGER
 );
+-- Cada entrega de una dosis de una preparación (un clic en su horario). Una misma toma puede entregarse
+-- otra vez pasadas 8 horas. Estado: entregada, devuelta (volvió sin usar) o vencida (no se usó en 24 h).
+CREATE TABLE IF NOT EXISTS entregas_dosis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    preparacion_id INTEGER NOT NULL REFERENCES preparaciones(id) ON DELETE CASCADE,
+    numero INTEGER NOT NULL,
+    fecha_hora TEXT NOT NULL,
+    estado TEXT NOT NULL CHECK (estado IN ('entregada', 'devuelta', 'vencida')),
+    devuelta_hora TEXT,
+    motivo TEXT,
+    ml REAL,
+    usuario_id INTEGER REFERENCES usuarios(id)
+);
+CREATE INDEX IF NOT EXISTS idx_entregas_dosis_prep ON entregas_dosis(preparacion_id, numero);
+CREATE INDEX IF NOT EXISTS idx_entregas_dosis_fecha ON entregas_dosis(fecha_hora);
 CREATE INDEX IF NOT EXISTS idx_extracciones_madre ON extracciones(madre_id, fecha_hora);
 """
 
@@ -283,6 +304,28 @@ def init_db():
                     db.execute(f"ALTER TABLE actividades ADD COLUMN {nombre} {tipo_col}")
             db.execute(f"INSERT INTO actividades ({', '.join(columnas)}) SELECT {', '.join(columnas)} FROM actividades_anterior")
             db.execute("DROP TABLE actividades_anterior")
+        # Bases anteriores: preparaciones no admitía el servicio de pediatría (restricción CHECK). Se rehace conservando los datos.
+        sql_prep = db.execute("SELECT sql FROM sqlite_master WHERE name = 'preparaciones'").fetchone()[0]
+        if "'pediatria'" not in sql_prep:
+            anteriores = [(fila[1], fila[2]) for fila in db.execute("PRAGMA table_info(preparaciones)")]
+            columnas = [nombre for nombre, _ in anteriores]
+            db.execute("PRAGMA foreign_keys = OFF")
+            # Sin esto SQLite cambiaría la referencia de entregas_dosis a la tabla vieja.
+            db.execute("PRAGMA legacy_alter_table = ON")
+            db.execute("ALTER TABLE preparaciones RENAME TO preparaciones_anterior")
+            db.executescript(ESQUEMA)
+            nuevas = {fila[1] for fila in db.execute("PRAGMA table_info(preparaciones)")}
+            for nombre, tipo_col in anteriores:
+                if nombre not in nuevas:
+                    db.execute(f"ALTER TABLE preparaciones ADD COLUMN {nombre} {tipo_col}")
+            db.execute(f"INSERT INTO preparaciones ({', '.join(columnas)}) SELECT {', '.join(columnas)} FROM preparaciones_anterior")
+            db.execute("DROP TABLE preparaciones_anterior")
+            db.execute("PRAGMA legacy_alter_table = OFF")
+        existentes = {fila[1] for fila in db.execute("PRAGMA table_info(preparaciones)")}
+        for col, tipo_col in (("indicado_por", "TEXT"), ("hora_primera_dosis", "TEXT"),
+                              ("frecuencia_horas", "INTEGER"), ("reemplazada_por", "INTEGER")):
+            if col not in existentes:
+                db.execute(f"ALTER TABLE preparaciones ADD COLUMN {col} {tipo_col}")
         for tabla, columnas in COLUMNAS_NUEVAS.items():
             existentes = {fila[1] for fila in db.execute(f"PRAGMA table_info({tabla})")}
             for col in columnas:
@@ -1104,6 +1147,17 @@ def es_fortificada(tipo):
     return "fortific" in (tipo or "").lower()
 
 
+def volver_preparaciones(prep_id=None, **extra):
+    """Vuelve a la pantalla de preparaciones conservando los filtros y la consulta que estaban abiertos."""
+    destino = request.form.get("volver") or ""
+    if not destino.startswith("/preparaciones"):
+        destino = url_for("preparaciones")
+    destino = re.sub(r"[?&](hecho|abrir)=[^&#]*", "", destino.split("#")[0])
+    if extra:
+        destino += ("&" if "?" in destino else "?") + "&".join(f"{k}={v}" for k, v in extra.items())
+    return redirect(destino + (f"#prep-{prep_id}" if prep_id else "#consulta"))
+
+
 @app.route("/preparaciones", methods=["GET", "POST"])
 def preparaciones():
     db = get_db()
@@ -1116,70 +1170,257 @@ def preparaciones():
             hora = datetime.strptime(texto("hora_entrega"), "%H:%M").strftime("%H:%M")
         except ValueError:
             errores.append("Indique la fecha y la hora de entrega.")
-        for campo, etiqueta in (("tipo_preparacion", "el tipo de preparación"), ("frecuencia", "la frecuencia"),
-                                ("bebe_nombre", "el nombre del bebé"), ("bebe_apellido", "el apellido del bebé")):
+        try:
+            primera = datetime.strptime(texto("hora_primera_dosis") or texto("hora_entrega"), "%H:%M").strftime("%H:%M")
+        except ValueError:
+            errores.append("Indique la hora de la primera dosis.")
+        tipo = texto("tipo_otro") or texto("tipo_preparacion")
+        if not tipo:
+            errores.append("Falta el tipo de preparación.")
+        for campo, etiqueta in (("bebe_nombre", "el nombre del bebé"), ("bebe_apellido", "el apellido del bebé"),
+                                ("indicado_por", "quién indicó la preparación")):
             if not texto(campo):
                 errores.append(f"Falta {etiqueta}.")
         try:
-            dosis = float(texto("dosis_ml").replace(",", "."))
-            if not 0 < dosis <= 500:
+            ml_dosis = float(texto("dosis_ml").replace(",", "."))
+            if not 0 < ml_dosis <= 500:
                 raise ValueError
         except ValueError:
             errores.append("La dosis por vez debe ser un número de mililitros (mayor que 0).")
+        cada = texto("frecuencia_horas")
+        if not cada.isdigit() or not 1 <= int(cada) <= 24:
+            errores.append("La frecuencia debe ser cada 1 a 24 horas.")
         cantidad = texto("cantidad_dosis")
-        if not cantidad.isdigit() or int(cantidad) < 1:
-            errores.append("La cantidad de dosis debe ser un número entero mayor que 0.")
-        fortificada = es_fortificada(texto("tipo_preparacion"))
+        if not cantidad.isdigit() or not 1 <= int(cantidad) <= 48:
+            errores.append("La cantidad de dosis debe ser un número entero entre 1 y 48.")
+        fortificada = es_fortificada(tipo)
         if fortificada and not texto("fortificador"):
             errores.append("Indique el fortificador usado en la leche fortificada.")
         servicio = texto("servicio")
         if servicio not in SERVICIOS:
-            errores.append("Indique si el bebé está internado en maternidad o en neonatología.")
+            errores.append("Indique si el bebé está internado en maternidad, neonatología o pediatría.")
         extra, errores_extra = leer_agentes_extra(db, f)
         errores += errores_extra
         if errores:
             for e in errores:
                 flash(e, "error")
             return redirect(url_for("preparaciones"))
-        db.execute(
+        cur = db.execute(
             "INSERT INTO preparaciones (fecha, hora_entrega, tipo_preparacion, dosis_ml, frecuencia, cantidad_dosis, "
             "bebe_nombre, bebe_apellido, servicio, observaciones, fortificador, concentracion, usuario_id, "
-            "agente2_id, agente3_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (fecha, hora, texto("tipo_preparacion"), dosis, texto("frecuencia"), int(cantidad),
+            "agente2_id, agente3_id, indicado_por, hora_primera_dosis, frecuencia_horas) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (fecha, hora, tipo, ml_dosis, f"Cada {int(cada)} horas", int(cantidad),
              texto("bebe_nombre"), texto("bebe_apellido"), servicio, texto("observaciones"),
              texto("fortificador") if fortificada else None, texto("concentracion") if fortificada else None,
-             usuario_id_actual(), *extra),
+             usuario_id_actual(), *extra, texto("indicado_por"), primera, int(cada)),
         )
+        nueva = cur.lastrowid
+        anterior = texto("reformula")
+        if anterior.isdigit():
+            # Nueva indicación para el mismo bebé: la preparación anterior queda cerrada con las dosis que ya se usaron.
+            usadas = db.execute("SELECT COALESCE(MAX(numero), 0) FROM entregas_dosis WHERE preparacion_id = ?",
+                                (int(anterior),)).fetchone()[0]
+            db.execute("UPDATE preparaciones SET reemplazada_por = ?, cantidad_dosis = ? WHERE id = ? AND reemplazada_por IS NULL",
+                       (nueva, max(usadas, 1), int(anterior)))
         db.commit()
-        flash("Preparación registrada.")
-        return redirect(url_for("preparaciones"))
+        flash("Nueva indicación registrada." if anterior.isdigit() else "Preparación registrada con sus horarios.")
+        return redirect(url_for("preparaciones") + f"#prep-{nueva}")
 
+    ahora = datetime.now().replace(second=0, microsecond=0)
     filtro = request.args.get("servicio") or ""
-    sql, params = "SELECT *, dosis_ml * cantidad_dosis AS total_ml FROM preparaciones", []
+    # Preparaciones en curso: de los últimos 2 días y que no fueron reemplazadas por una nueva indicación.
+    desde = (date.today() - timedelta(days=2)).isoformat()
+    lista = db.execute(
+        "SELECT p.*, u.nombre AS cargo_nombre FROM preparaciones p LEFT JOIN usuarios u ON u.id = p.usuario_id "
+        "WHERE p.fecha >= ? AND p.reemplazada_por IS NULL AND p.frecuencia_horas IS NOT NULL ORDER BY p.fecha DESC, p.hora_entrega DESC, p.id DESC",
+        (desde,)).fetchall()
+    eventos = dosis.eventos_por_toma(db, [p["id"] for p in lista])
+    tarjetas = [dosis.armar_tarjeta(p, eventos, ahora) for p in lista]
+    # Se ocultan las que vencieron hace más de un día y ya no tienen nada pendiente.
+    tarjetas = [t for t in tarjetas if not (t["vencida"] and ahora - t["vence"] > timedelta(days=1) and not t["sin_usar"])]
+    cuenta_filtro = {"": len(tarjetas)}
+    for k in SERVICIOS:
+        cuenta_filtro[k] = sum(1 for t in tarjetas if t["p"]["servicio"] == k)
     if filtro in SERVICIOS:
-        sql += " WHERE servicio = ?"
-        params.append(filtro)
-    lista = db.execute(sql + " ORDER BY fecha DESC, hora_entrega DESC, id DESC LIMIT 200", params).fetchall()
+        tarjetas = [t for t in tarjetas if t["p"]["servicio"] == filtro]
+    elif filtro == "mamaderas":
+        tarjetas = [t for t in tarjetas if t["envase"] == "Mamadera"]
+    elif filtro == "jeringas":
+        tarjetas = [t for t in tarjetas if t["envase"] == "Jeringa"]
+    elif filtro == "vencidos":
+        tarjetas = [t for t in tarjetas if t["vencida"] or t["descartadas"]]
     hoy = date.today().isoformat()
     resumen = db.execute(
         "SELECT COUNT(*), COALESCE(SUM(cantidad_dosis), 0), COALESCE(SUM(dosis_ml * cantidad_dosis), 0) "
-        "FROM preparaciones WHERE fecha = ?", (hoy,)
-    ).fetchone()
-    bebes = db.execute(
-        "SELECT DISTINCT nombre, apellido_materno FROM bebes ORDER BY apellido_materno, nombre"
-    ).fetchall()
+        "FROM preparaciones WHERE fecha = ? AND reemplazada_por IS NULL", (hoy,)).fetchone()
+    hoy_ev = db.execute(
+        "SELECT e.estado, COUNT(*), COALESCE(SUM(COALESCE(e.ml, p.dosis_ml)), 0) FROM entregas_dosis e "
+        "JOIN preparaciones p ON p.id = e.preparacion_id WHERE e.fecha_hora >= ? GROUP BY e.estado",
+        (f"{hoy} 00:00",)).fetchall()
+    hoy_ev = {fila[0]: (fila[1], fila[2]) for fila in hoy_ev}
+    a_resolver = sum(1 for t in tarjetas for x in t["tomas"] if x["clase"] in ("atr", "vpend"))
+
+    # Consulta de entregas por paciente y por fecha.
+    c = request.args
+    c_desde = c.get("desde") or hoy
+    c_hasta = c.get("hasta") or hoy
+    try:
+        date.fromisoformat(c_desde), date.fromisoformat(c_hasta)
+    except ValueError:
+        c_desde = c_hasta = hoy
+    c_modo = "hora" if c.get("modo") == "hora" else "paciente"
+    filas = dosis.consulta_entregas(db, c_desde, c_hasta, c.get("c_servicio") or "", c.get("estado") or "", c.get("paciente") or "")
+    pacientes = [f[0] for f in db.execute(
+        "SELECT DISTINCT p.bebe_nombre || ' ' || p.bebe_apellido FROM entregas_dosis e JOIN preparaciones p "
+        "ON p.id = e.preparacion_id ORDER BY 1").fetchall()]
+    rapidos = [("Hoy", hoy, hoy), ("Ayer", (date.today() - timedelta(days=1)).isoformat(), (date.today() - timedelta(days=1)).isoformat()),
+               ("Últimos 7 días", (date.today() - timedelta(days=6)).isoformat(), hoy)]
+    hecho = request.args.get("hecho", type=int)
+    hecho = db.execute("SELECT e.*, p.bebe_nombre, p.bebe_apellido FROM entregas_dosis e JOIN preparaciones p "
+                       "ON p.id = e.preparacion_id WHERE e.id = ?", (hecho,)).fetchone() if hecho else None
+    reformula = request.args.get("reformular", type=int)
+    reformula = db.execute("SELECT * FROM preparaciones WHERE id = ?", (reformula,)).fetchone() if reformula else None
     return render_template(
-        "preparaciones.html", preparaciones=lista, filtro=filtro, bebes=bebes,
-        resumen={"cantidad": resumen[0], "dosis": resumen[1], "ml": resumen[2]},
-        sug_preparacion=SUGERENCIAS_PREPARACION, sug_frecuencia=SUGERENCIAS_FRECUENCIA, tipos_rapidos=TIPOS_RAPIDOS,
-        sug_fortificador=SUGERENCIAS_FORTIFICADOR, sug_concentracion=SUGERENCIAS_CONCENTRACION,
-        hoy=hoy, ahora=datetime.now().strftime("%H:%M"),
+        "preparaciones.html", tarjetas=tarjetas, filtro=filtro, cuenta_filtro=cuenta_filtro, ahora=ahora,
+        resumen={"cantidad": resumen[0], "dosis": resumen[1], "ml": resumen[2],
+                 "entregadas": sum(v[0] for v in hoy_ev.values()), "ml_entregados": sum(v[1] for k, v in hoy_ev.items() if k == "entregada"),
+                 "devueltas": hoy_ev.get("devuelta", (0, 0))[0] + hoy_ev.get("vencida", (0, 0))[0],
+                 "ml_descartados": hoy_ev.get("devuelta", (0, 0))[1] + hoy_ev.get("vencida", (0, 0))[1],
+                 "a_resolver": a_resolver},
+        sug_fortificador=SUGERENCIAS_FORTIFICADOR, sug_concentracion=SUGERENCIAS_CONCENTRACION, tipos_rapidos=TIPOS_RAPIDOS,
+        sug_indicado=[f[0] for f in db.execute(
+            "SELECT indicado_por FROM preparaciones WHERE indicado_por IS NOT NULL AND indicado_por != '' "
+            "GROUP BY indicado_por ORDER BY MAX(id) DESC LIMIT 20").fetchall()],
+        bebes=db.execute("SELECT DISTINCT nombre, apellido_materno FROM bebes ORDER BY apellido_materno, nombre").fetchall(),
+        hoy=hoy, hora_ahora=ahora.strftime("%H:%M"), abrir=request.args.get("abrir") or "", hecho=hecho, reformula=reformula,
+        motivos=dosis.MOTIVOS, consulta={
+            "desde": c_desde, "hasta": c_hasta, "servicio": c.get("c_servicio") or "", "estado": c.get("estado") or "",
+            "paciente": c.get("paciente") or "", "modo": c_modo, "filas": filas, "pacientes": pacientes, "rapidos": rapidos,
+            "grupos": dosis.agrupar_por_paciente(filas) if c_modo == "paciente" else None,
+            "ml": sum(f["e"]["dosis_ml"] for f in filas),
+            "devueltas": sum(1 for f in filas if f["e"]["estado"] == "devuelta"),
+            "ml_devueltos": sum((f["e"]["ml"] or f["e"]["dosis_ml"]) for f in filas if f["e"]["estado"] == "devuelta"),
+            "bebes": len({f["bebe"] for f in filas}),
+        },
+        JERINGA_HASTA=dosis.JERINGA_HASTA,
     )
+
+
+@app.route("/preparaciones/<int:prep_id>/dosis/<int:numero>", methods=["POST"])
+def registrar_dosis(prep_id, numero):
+    """Un clic en un horario: entrega la dosis. También marca devuelta, vencida o quita el registro."""
+    db = get_db()
+    p = db.execute("SELECT * FROM preparaciones WHERE id = ?", (prep_id,)).fetchone()
+    if p is None or not 1 <= numero <= p["cantidad_dosis"]:
+        abort(404)
+    accion = request.form.get("accion") or "entregar"
+    ahora = datetime.now()
+    hora_txt = (request.form.get("hora") or "").strip()
+    momento = ahora
+    if hora_txt:
+        try:
+            h = datetime.strptime(hora_txt, "%H:%M")
+            # La hora escrita se toma del día más cercano al horario de la dosis.
+            prog = dosis.momento_primera(p) + timedelta(hours=dosis.frecuencia_horas(p) * (numero - 1))
+            candidatos = [datetime.combine(prog.date() + timedelta(days=d), h.time()) for d in (-1, 0, 1)]
+            momento = min(candidatos, key=lambda x: abs(x - prog))
+        except ValueError:
+            pass
+    ultimo = dosis.estado_actual(db, prep_id, numero)
+    marca = momento.strftime(dosis.FMT)
+    hecho = None
+    if accion == "entregar":
+        libre = ultimo is not None and ultimo["estado"] == "entregada" and \
+            ahora - (dosis.a_fecha_hora(ultimo["fecha_hora"]) or ahora) >= dosis.LIBERA
+        if ultimo is not None and not libre and not hora_txt:
+            return volver_preparaciones(prep_id, abrir=f"{prep_id}-{numero}")
+        if ultimo is not None and not libre:
+            db.execute("UPDATE entregas_dosis SET estado = 'entregada', fecha_hora = ?, devuelta_hora = NULL, motivo = NULL, "
+                       "ml = NULL, usuario_id = ? WHERE id = ?", (marca, usuario_id_actual(), ultimo["id"]))
+            hecho = ultimo["id"]
+        else:
+            if dosis.momento_entrega(p) + dosis.VIDA <= ahora:
+                flash("Esta preparación ya venció (pasaron 24 h). Cargue una nueva indicación.", "error")
+                return redirect(url_for("preparaciones", reformular=prep_id) + "#nueva")
+            hecho = db.execute("INSERT INTO entregas_dosis (preparacion_id, numero, fecha_hora, estado, usuario_id) "
+                               "VALUES (?, ?, ?, 'entregada', ?)", (prep_id, numero, marca, usuario_id_actual())).lastrowid
+    elif accion in ("devolver", "vencer"):
+        estado = "devuelta" if accion == "devolver" else "vencida"
+        if ultimo is not None and ultimo["estado"] == "entregada":
+            db.execute("UPDATE entregas_dosis SET estado = ?, devuelta_hora = ?, ml = ? WHERE id = ?",
+                       (estado, ahora.strftime(dosis.FMT), p["dosis_ml"], ultimo["id"]))
+        elif ultimo is not None:
+            db.execute("UPDATE entregas_dosis SET estado = ?, ml = ? WHERE id = ?", (estado, p["dosis_ml"], ultimo["id"]))
+        else:
+            db.execute("INSERT INTO entregas_dosis (preparacion_id, numero, fecha_hora, estado, devuelta_hora, ml, usuario_id) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (prep_id, numero, marca, estado, ahora.strftime(dosis.FMT), p["dosis_ml"], usuario_id_actual()))
+        flash(f"Dosis {numero} de {p['bebe_nombre']} marcada como {estado}.")
+    elif accion == "quitar" and ultimo is not None:
+        db.execute("DELETE FROM entregas_dosis WHERE id = ?", (ultimo["id"],))
+        flash("Registro quitado.")
+    db.commit()
+    return volver_preparaciones(prep_id, **({"hecho": hecho} if hecho else {}))
+
+
+@app.route("/preparaciones/<int:prep_id>/vencer", methods=["POST"])
+def vencer_restantes(prep_id):
+    """Marca como vencidas todas las dosis que quedaron sin usar en una preparación vencida."""
+    db = get_db()
+    p = db.execute("SELECT * FROM preparaciones WHERE id = ?", (prep_id,)).fetchone()
+    if p is None:
+        abort(404)
+    ahora = datetime.now()
+    tarjeta = dosis.armar_tarjeta(p, dosis.eventos_por_toma(db, [prep_id]), ahora)
+    n = 0
+    for t in tarjeta["tomas"]:
+        if t["clase"] in ("vpend", "fuera"):
+            db.execute("INSERT INTO entregas_dosis (preparacion_id, numero, fecha_hora, estado, devuelta_hora, ml, usuario_id) "
+                       "VALUES (?, ?, ?, 'vencida', ?, ?, ?)",
+                       (prep_id, t["numero"], ahora.strftime(dosis.FMT), ahora.strftime(dosis.FMT), p["dosis_ml"], usuario_id_actual()))
+            n += 1
+    db.commit()
+    flash(f"{n} dosis registradas como vencidas ({formato_ml(n * p['dosis_ml'])}).")
+    return volver_preparaciones(prep_id)
+
+
+@app.route("/preparaciones/<int:prep_id>/agregar-dosis", methods=["POST"])
+def agregar_dosis(prep_id):
+    db = get_db()
+    db.execute("UPDATE preparaciones SET cantidad_dosis = cantidad_dosis + 1 WHERE id = ? AND cantidad_dosis < 48", (prep_id,))
+    db.commit()
+    return volver_preparaciones(prep_id)
+
+
+@app.route("/entregas/<int:ent_id>/<accion>", methods=["POST"])
+def cambiar_entrega(ent_id, accion):
+    """Desde la consulta: devolver con un clic, quitar la devolución, elegir el motivo o deshacer la entrega."""
+    db = get_db()
+    e = db.execute("SELECT e.*, p.dosis_ml FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
+                   "WHERE e.id = ?", (ent_id,)).fetchone()
+    if e is None or accion not in ("devolver", "quitar-devolucion", "motivo", "deshacer"):
+        abort(404)
+    if accion == "devolver":
+        db.execute("UPDATE entregas_dosis SET estado = 'devuelta', devuelta_hora = ?, ml = ? WHERE id = ?",
+                   (datetime.now().strftime(dosis.FMT), e["dosis_ml"], ent_id))
+    elif accion == "quitar-devolucion":
+        db.execute("UPDATE entregas_dosis SET estado = 'entregada', devuelta_hora = NULL, motivo = NULL, ml = NULL WHERE id = ?",
+                   (ent_id,))
+    elif accion == "motivo":
+        motivo = (request.form.get("motivo") or "").strip()
+        db.execute("UPDATE entregas_dosis SET motivo = ? WHERE id = ?", (motivo if motivo in dosis.MOTIVOS else None, ent_id))
+    else:
+        db.execute("DELETE FROM entregas_dosis WHERE id = ?", (ent_id,))
+        flash("Entrega deshecha.")
+    db.commit()
+    return volver_preparaciones(None if accion in ("devolver", "quitar-devolucion", "motivo") else e["preparacion_id"])
 
 
 @app.route("/preparaciones/<int:prep_id>/eliminar", methods=["POST"])
 def eliminar_preparacion(prep_id):
     db = get_db()
+    db.execute("DELETE FROM entregas_dosis WHERE preparacion_id = ?", (prep_id,))
     db.execute("DELETE FROM preparaciones WHERE id = ?", (prep_id,))
     db.commit()
     flash("Preparación eliminada.")
