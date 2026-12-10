@@ -4,6 +4,7 @@ Uso:
     python generar_datos_simulacion.py           # agrega los datos simulados
     python generar_datos_simulacion.py --borrar  # quita solo los datos simulados
     python generar_datos_simulacion.py --usuarios  # reparte los registros simulados entre los usuarios creados
+    python generar_datos_simulacion.py --dosis     # agrega entregas, devoluciones y vencidas a las preparaciones simuladas
 
 Los registros simulados se reparten entre los usuarios que existan (más carga para los agentes), así el cierre
 mensual muestra el gráfico de actividades por agente. Si se crean usuarios después, correr con --usuarios.
@@ -19,6 +20,7 @@ from datetime import date, datetime, timedelta
 
 import basedatos
 import crecimiento
+import dosis
 from app import DB_PATH, MESES_HISTORIA, init_db, sumar_meses
 
 MARCA = "Dato de simulación"
@@ -193,6 +195,7 @@ def generar(db, semilla=7):
     db.execute("UPDATE preparaciones SET tipo_preparacion = 'Leche de fórmula' WHERE observaciones = ? "
                "AND tipo_preparacion = 'Leche humana pasteurizada' AND id % 9 = 0", (MARCA,))
     completar_usuarios(db)
+    completar_entregas_dosis(db)
     db.commit()
 
 
@@ -223,6 +226,46 @@ def completar_usuarios(db, semilla=11):
     return total
 
 
+# Peso de cada motivo de devolución por servicio, en el orden de dosis.MOTIVOS
+MOTIVO_PESO = {"neonatologia": [26, 8, 18, 4, 16, 14, 6, 3], "maternidad": [6, 22, 16, 24, 4, 8, 14, 3],
+               "pediatria": [24, 12, 14, 2, 10, 18, 12, 4]}
+DEVUELTAS = {"neonatologia": 0.055, "maternidad": 0.085, "pediatria": 0.075}
+VENCIDAS = 0.022
+
+
+def completar_entregas_dosis(db, semilla=13):
+    """Entrega de cada dosis de las preparaciones simuladas: casi todas usadas, algunas devueltas
+    (con motivo, salvo un 12 % que se devuelve sin motivo) y unas pocas vencidas sin entregar."""
+    rnd, ahora = random.Random(semilla), datetime.now()
+    preps = db.execute("SELECT * FROM preparaciones p WHERE observaciones = ? AND NOT EXISTS "
+                       "(SELECT 1 FROM entregas_dosis e WHERE e.preparacion_id = p.id) ORDER BY id", (MARCA,)).fetchall()
+    filas = []
+    for p in preps:
+        cada, primera, servicio = dosis.frecuencia_horas(p), dosis.momento_primera(p), p["servicio"]
+        for n in range(1, p["cantidad_dosis"] + 1):
+            hora = primera + timedelta(hours=cada * (n - 1), minutes=rnd.randint(-8, 20))
+            if hora > ahora:
+                break
+            r, motivo, ml, devuelta = rnd.random(), None, None, None
+            if r < VENCIDAS:
+                estado, ml, hora = "vencida", p["dosis_ml"], dosis.momento_entrega(p) + dosis.VIDA
+                if hora > ahora:
+                    continue
+            elif r < VENCIDAS + DEVUELTAS.get(servicio, 0.07):
+                estado = "devuelta"
+                if rnd.random() >= 0.12:
+                    motivo = rnd.choices(dosis.MOTIVOS, MOTIVO_PESO.get(servicio, MOTIVO_PESO["neonatologia"]))[0]
+                ml = round(p["dosis_ml"] * rnd.uniform(0.3, 0.8), 1) if motivo == "Bebé no la tomó completa" else p["dosis_ml"]
+                devuelta = min(ahora, hora + timedelta(minutes=rnd.randint(30, 120))).strftime(dosis.FMT)
+            else:
+                estado = "entregada"
+            filas.append((p["id"], n, hora.strftime(dosis.FMT), estado, devuelta, motivo, ml, p["usuario_id"]))
+    db.executemany("INSERT INTO entregas_dosis (preparacion_id, numero, fecha_hora, estado, devuelta_hora, motivo, ml, usuario_id) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", filas)
+    db.commit()
+    return len(filas)
+
+
 def completar_salidas(db):
     """Convierte algunas actividades simuladas de difusión en salidas, con lugar y motivo."""
     destinos = [("Domicilio de una mamá donante, Barrio Sur", "Retiro de leche extraída en domicilio"),
@@ -250,10 +293,12 @@ def completar_fortificadas(db):
 
 if __name__ == "__main__":
     conexion = conectar()
-    if "--usuarios" not in sys.argv:
+    if "--usuarios" not in sys.argv and "--dosis" not in sys.argv:
         borrar(conexion)
     if "--usuarios" in sys.argv:
         print(f"Registros simulados repartidos entre los usuarios: {completar_usuarios(conexion)}.")
+    elif "--dosis" in sys.argv:
+        print(f"Dosis simuladas cargadas: {completar_entregas_dosis(conexion)}.")
     elif "--borrar" in sys.argv:
         print("Datos simulados eliminados.")
     else:

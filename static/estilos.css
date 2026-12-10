@@ -702,3 +702,46 @@ button.d-ag.on { background: var(--ok-claro); border-color: var(--ok); color: va
 .d-coinc small { display: block; font-weight: 600; color: var(--suave); font-size: .8rem; }
 .d-coinc .hh { margin-left: auto; font-family: var(--titulos); font-size: 1.1rem; }
 @media (max-width: 560px) { a.boton.d-indicar { width: 100%; justify-content: center; } }
+
+/* ---------- Estadísticas de dosis entregadas, devueltas y vencidas (static/est_dosis.js) ---------- */
+.ed-filtros { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.ed-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+button.ed-chip { background: var(--rosa-claro); color: var(--rosa-oscuro); box-shadow: none; padding: 8px 14px; font-size: .92rem; min-height: 40px; }
+button.ed-chip:hover { background: #e4dcf8; color: var(--rosa-oscuro); transform: none; }
+button.ed-chip.on { background: var(--rosa); color: #fff; }
+button.ed-chip[disabled] { opacity: .45; cursor: not-allowed; }
+button.ed-serie { display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--suave); border: 1.5px solid var(--borde); box-shadow: none; padding: 7px 14px; font-size: .9rem; min-height: 40px; }
+button.ed-serie:hover { background: #fff; color: var(--texto); transform: none; }
+button.ed-serie i { width: 12px; height: 12px; border-radius: 3px; opacity: .35; }
+button.ed-serie.on { color: var(--texto); border-color: #cfc6e6; }
+button.ed-serie.on i { opacity: 1; }
+.ed-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.ed-cifras .cifra { box-shadow: none; background: #f6f4fb; }
+.ed-cifras .cifra small { display: block; font-size: .8rem; margin-top: 2px; }
+.ed-cifras .ed-k-e { border-top-color: var(--rosa); } .ed-cifras .ed-k-u { border-top-color: #3a9a68; }
+.ed-cifras .ed-k-d { border-top-color: #2a73b8; } .ed-cifras .ed-k-v { border-top-color: #c9832a; } .ed-cifras .ed-k-n { border-top-color: var(--borde); }
+.ed h3 { margin: 6px 0 0; font-family: var(--titulos); color: var(--rosa-oscuro); }
+.ed-ley { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; margin: 10px 0 8px; }
+.ed-graf { position: relative; }
+.ed-graf svg { width: 100%; height: auto; display: block; }
+.ed-graf text { font: 12px "Nunito", sans-serif; fill: #6f678a; }
+.ed-hit { fill: transparent; cursor: crosshair; } .ed-hit:hover { fill: rgba(143,120,208,.09); }
+.ed-tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--borde); box-shadow: var(--sombra); border-radius: 12px; padding: 8px 12px; font-size: .88rem; min-width: 190px; z-index: 5; }
+.ed-tip[hidden] { display: none; }
+.ed-tip b { display: block; font-family: var(--titulos); color: var(--rosa-oscuro); }
+.ed-tip div { display: flex; justify-content: space-between; gap: 12px; }
+.ed-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.ed-tabla { margin-top: 10px; } .ed-tabla summary { cursor: pointer; font-weight: 800; color: var(--rosa-oscuro); padding: 4px 0; }
+.ed .tabla-contenedor { box-shadow: none; border: 1px solid var(--borde); }
+.ed td small { display: block; font-size: .8rem; }
+.ed-sep { margin-top: 22px; }
+.ed-mot { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0 32px; }
+.ed-mot-f { margin: 0 0 14px; }
+.ed-mot-cab { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-weight: 700; }
+.ed-mot-v { color: var(--suave); font-weight: 600; white-space: nowrap; } .ed-mot-v b { color: var(--texto); }
+.ed-mot-b { height: 12px; background: #eef3f9; border-radius: 6px; margin-top: 4px; overflow: hidden; }
+.ed-mot-b i { display: block; height: 100%; background: #2a73b8; border-radius: 0 4px 4px 0; }
+.ed-mot-f.sin .ed-mot-b i { background: #9fb6cc; }
+.ed-mot-f small { color: var(--suave); font-size: .8rem; }
+.ed-pbar { display: inline-block; width: 56px; height: 8px; background: #eef3f9; border-radius: 4px; margin-left: 8px; vertical-align: middle; overflow: hidden; }
+.ed-pbar i { display: block; height: 100%; background: #2a73b8; }

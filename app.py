@@ -19,6 +19,7 @@ import cierre
 import crecimiento
 import dosis
 import envivo
+import estadisticas_dosis
 import mensajes
 import usuarios
 
@@ -1972,7 +1973,8 @@ def estadisticas():
     agentes = {"mes": cierre.por_agente(db, hoy.strftime("%Y-%m")), "anio": cierre.por_agente(db, str(hoy.year)),
                "nombre_mes": cierre.nombre_mes(hoy.year, hoy.month), "anio_actual": hoy.year}
     return render_template("estadisticas.html", d=datos, proy=datos_proyeccion(db), riesgo=riesgo,
-                           por_modalidad=graficos_modalidad(db), listas=listas, agentes=agentes)
+                           por_modalidad=graficos_modalidad(db), listas=listas, agentes=agentes,
+                           dosis_est=estadisticas_dosis.datos(db))
 
 
 init_db()
