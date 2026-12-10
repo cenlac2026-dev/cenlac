@@ -10,6 +10,11 @@ y el navegador arma las cifras, el gráfico y las tablas según el período y el
 """
 from datetime import date, timedelta
 
+from dosis import ML_ENTREGADO_SQL
+
+# Una indicación con dos preparados cuenta como "Leche humana + Leche de fórmula de inicio 1".
+TIPO_P = "(p.tipo_preparacion || COALESCE(' + ' || p.tipo_preparacion2, ''))"
+
 SERVICIOS = {"neonatologia": "Neonatología", "maternidad": "Maternidad", "pediatria": "Pediatría"}
 ESTADO = {"entregada": "u", "devuelta": "d", "vencida": "v"}
 
@@ -23,8 +28,9 @@ def datos(db, hoy=None):
     hoy = hoy or date.today()
     desde = min(date(hoy.year, 1, 1), inicio_mes_anterior(hoy))
     filas = db.execute(
-        "SELECT substr(e.fecha_hora, 1, 10) AS dia, p.servicio, p.tipo_preparacion, e.estado, COALESCE(e.motivo, '') AS motivo, "
-        "COUNT(*) AS n, SUM(p.dosis_ml) AS ml_dosis, SUM(COALESCE(e.ml, p.dosis_ml)) AS ml_evento "
+        "SELECT substr(e.fecha_hora, 1, 10) AS dia, p.servicio, " + TIPO_P + " AS tipo_preparacion, e.estado, "
+        "COALESCE(e.motivo, '') AS motivo, COUNT(*) AS n, SUM(" + ML_ENTREGADO_SQL + ") AS ml_dosis, "
+        "SUM(COALESCE(e.ml, " + ML_ENTREGADO_SQL + ")) AS ml_evento "
         "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
         "WHERE e.fecha_hora >= ? AND e.fecha_hora < ? GROUP BY 1, 2, 3, 4, 5 ORDER BY 1",
         (desde.isoformat(), (hoy + timedelta(days=1)).isoformat())).fetchall()

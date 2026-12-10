@@ -188,7 +188,10 @@ CREATE TABLE IF NOT EXISTS preparaciones (
     frecuencia_horas INTEGER,
     reemplazada_por INTEGER,
     alta_fecha_hora TEXT,
-    alta_usuario_id INTEGER
+    alta_usuario_id INTEGER,
+    tipo_preparacion2 TEXT,
+    dosis_ml2 REAL,
+    forma_dos TEXT
 );
 -- Cada entrega de una dosis de una preparación (un clic en su horario). Una misma toma puede entregarse
 -- otra vez pasadas 8 horas. Estado: entregada, devuelta (volvió sin usar) o vencida (no se usó en 24 h).
@@ -203,7 +206,8 @@ CREATE TABLE IF NOT EXISTS entregas_dosis (
     ml REAL,
     usuario_id INTEGER REFERENCES usuarios(id),
     agente2_id INTEGER REFERENCES usuarios(id),
-    agente3_id INTEGER REFERENCES usuarios(id)
+    agente3_id INTEGER REFERENCES usuarios(id),
+    sin_entregar INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_prep ON entregas_dosis(preparacion_id, numero);
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_fecha ON entregas_dosis(fecha_hora);
@@ -345,9 +349,12 @@ def init_db():
         existentes = {fila[1] for fila in db.execute("PRAGMA table_info(preparaciones)")}
         for col, tipo_col in (("indicado_por", "TEXT"), ("hora_primera_dosis", "TEXT"),
                               ("frecuencia_horas", "INTEGER"), ("reemplazada_por", "INTEGER"),
-                              ("alta_fecha_hora", "TEXT"), ("alta_usuario_id", "INTEGER")):
+                              ("alta_fecha_hora", "TEXT"), ("alta_usuario_id", "INTEGER"),
+                              ("tipo_preparacion2", "TEXT"), ("dosis_ml2", "REAL"), ("forma_dos", "TEXT")):
             if col not in existentes:
                 db.execute(f"ALTER TABLE preparaciones ADD COLUMN {col} {tipo_col}")
+        if "sin_entregar" not in {fila[1] for fila in db.execute("PRAGMA table_info(entregas_dosis)")}:
+            db.execute("ALTER TABLE entregas_dosis ADD COLUMN sin_entregar INTEGER")
         for tabla, columnas in COLUMNAS_NUEVAS.items():
             existentes = {fila[1] for fila in db.execute(f"PRAGMA table_info({tabla})")}
             for col in columnas:
@@ -1227,6 +1234,21 @@ def preparaciones():
         especial = es_formula_especial(tipo)
         if especial and not texto("formula_especial"):
             errores.append("Indique cuál es la leche de fórmula especial.")
+        # Segundo preparado en la misma toma (ej.: leche materna + leche de fórmula).
+        tipo2 = ml2 = forma_dos = None
+        if texto("segundo"):
+            tipo2 = texto("tipo_preparacion2")
+            forma_dos = texto("forma_dos") if texto("forma_dos") in dosis.FORMAS_DOS else "separado"
+            if not tipo2:
+                errores.append("Elija el segundo preparado.")
+            elif tipo2.lower() == tipo.lower():
+                errores.append("El segundo preparado tiene que ser distinto del primero.")
+            try:
+                ml2 = float(texto("dosis_ml2").replace(",", "."))
+                if not 0 < ml2 <= 500:
+                    raise ValueError
+            except ValueError:
+                errores.append("La dosis del segundo preparado debe ser un número de mililitros (mayor que 0).")
         servicio = texto("servicio")
         if servicio not in SERVICIOS:
             errores.append("Indique si el bebé está internado en maternidad, neonatología o pediatría.")
@@ -1240,13 +1262,15 @@ def preparaciones():
             "INSERT INTO preparaciones (fecha, hora_entrega, tipo_preparacion, dosis_ml, frecuencia, cantidad_dosis, "
             "bebe_nombre, bebe_apellido, servicio, observaciones, fortificador, concentracion, usuario_id, "
             "agente2_id, agente3_id, indicado_por, hora_primera_dosis, frecuencia_horas, "
-            "formula_especial, especial_concentracion, especial_detalle) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (fecha, hora, tipo, ml_dosis, f"Cada {int(cada)} horas", int(cantidad),
+            "formula_especial, especial_concentracion, especial_detalle, tipo_preparacion2, dosis_ml2, forma_dos) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            # dosis_ml es el total de la toma: con dos preparados, la suma de los dos.
+            (fecha, hora, tipo, ml_dosis + (ml2 or 0), f"Cada {int(cada)} horas", int(cantidad),
              texto("bebe_nombre"), texto("bebe_apellido"), servicio, texto("observaciones"),
              texto("fortificador") if fortificada else None, texto("concentracion") if fortificada else None,
              usuario_id_actual(), *extra, texto("indicado_por"), primera, int(cada),
-             *((texto("formula_especial"), texto("especial_concentracion"), texto("especial_detalle")) if especial else (None, None, None))),
+             *((texto("formula_especial"), texto("especial_concentracion"), texto("especial_detalle")) if especial else (None, None, None)),
+             tipo2, ml2, forma_dos),
         )
         nueva = cur.lastrowid
         anterior = texto("reformula")
@@ -1289,7 +1313,7 @@ def preparaciones():
         "SELECT COUNT(*), COALESCE(SUM(cantidad_dosis), 0), COALESCE(SUM(dosis_ml * cantidad_dosis), 0) "
         "FROM preparaciones WHERE fecha = ? AND reemplazada_por IS NULL", (hoy,)).fetchone()
     hoy_ev = db.execute(
-        "SELECT e.estado, COUNT(*), COALESCE(SUM(COALESCE(e.ml, p.dosis_ml)), 0) FROM entregas_dosis e "
+        "SELECT e.estado, COUNT(*), COALESCE(SUM(COALESCE(e.ml, " + dosis.ML_ENTREGADO_SQL + ")), 0) FROM entregas_dosis e "
         "JOIN preparaciones p ON p.id = e.preparacion_id WHERE e.fecha_hora >= ? GROUP BY e.estado",
         (f"{hoy} 00:00",)).fetchall()
     hoy_ev = {fila[0]: (fila[1], fila[2]) for fila in hoy_ev}
@@ -1314,7 +1338,8 @@ def preparaciones():
     hecho_ids = [int(x) for x in (request.args.get("hecho") or "").split(",") if x.isdigit()][:30]
     hecho = []
     if hecho_ids:
-        hecho = db.execute("SELECT e.*, p.bebe_nombre, p.bebe_apellido, " + dosis.NOMBRES_AGENTES + " FROM entregas_dosis e "
+        hecho = db.execute("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.tipo_preparacion, p.dosis_ml, p.tipo_preparacion2, "
+                           "p.dosis_ml2, p.forma_dos, " + dosis.NOMBRES_AGENTES + " FROM entregas_dosis e "
                            "JOIN preparaciones p ON p.id = e.preparacion_id " + dosis.JOIN_AGENTES +
                            f" WHERE e.id IN ({', '.join('?' * len(hecho_ids))})", hecho_ids).fetchall()
         orden = {i: n for n, i in enumerate(hecho_ids)}
@@ -1361,12 +1386,12 @@ def preparaciones():
             "desde": c_desde, "hasta": c_hasta, "servicio": c.get("c_servicio") or "", "estado": c.get("estado") or "",
             "paciente": c.get("paciente") or "", "modo": c_modo, "filas": filas, "pacientes": pacientes, "rapidos": rapidos,
             "grupos": dosis.agrupar_por_paciente(filas) if c_modo == "paciente" else None,
-            "ml": sum(f["e"]["dosis_ml"] for f in filas),
+            "ml": sum(f["ml"] for f in filas),
             "devueltas": sum(1 for f in filas if f["e"]["estado"] == "devuelta"),
-            "ml_devueltos": sum((f["e"]["ml"] or f["e"]["dosis_ml"]) for f in filas if f["e"]["estado"] == "devuelta"),
+            "ml_devueltos": sum((f["e"]["ml"] or f["ml"]) for f in filas if f["e"]["estado"] == "devuelta"),
             "bebes": len({f["bebe"] for f in filas}),
         },
-        JERINGA_HASTA=dosis.JERINGA_HASTA,
+        JERINGA_HASTA=dosis.JERINGA_HASTA, FORMAS_DOS=dosis.FORMAS_DOS, tipo_texto=dosis.tipo_texto,
     )
 
 
@@ -1410,7 +1435,7 @@ def registrar_dosis(prep_id, numero):
             return volver_preparaciones(prep_id, abrir=f"{prep_id}-{numero}")
         if ultimo is not None and not libre:
             db.execute("UPDATE entregas_dosis SET estado = 'entregada', fecha_hora = ?, devuelta_hora = NULL, motivo = NULL, "
-                       "ml = NULL, usuario_id = ?, agente2_id = ?, agente3_id = ? WHERE id = ?",
+                       "ml = NULL, sin_entregar = NULL, usuario_id = ?, agente2_id = ?, agente3_id = ? WHERE id = ?",
                        (marca, usuario_id_actual(), *extra, ultimo["id"]))
             hecho = ultimo["id"]
         else:
@@ -1422,8 +1447,9 @@ def registrar_dosis(prep_id, numero):
     elif accion in ("devolver", "vencer"):
         estado = "devuelta" if accion == "devolver" else "vencida"
         if ultimo is not None and ultimo["estado"] == "entregada":
+            ml_dev = dosis.ml_entregado({**dict(p), "sin_entregar": ultimo["sin_entregar"]})
             db.execute("UPDATE entregas_dosis SET estado = ?, devuelta_hora = ?, ml = ? WHERE id = ?",
-                       (estado, ahora.strftime(dosis.FMT), p["dosis_ml"], ultimo["id"]))
+                       (estado, ahora.strftime(dosis.FMT), ml_dev, ultimo["id"]))
         elif ultimo is not None:
             db.execute("UPDATE entregas_dosis SET estado = ?, ml = ? WHERE id = ?", (estado, p["dosis_ml"], ultimo["id"]))
         else:
@@ -1578,13 +1604,14 @@ def agregar_dosis(prep_id):
 def cambiar_entrega(ent_id, accion):
     """Desde la consulta: devolver con un clic, quitar la devolución, elegir el motivo o deshacer la entrega."""
     db = get_db()
-    e = db.execute("SELECT e.*, p.dosis_ml FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
+    e = db.execute("SELECT e.*, p.tipo_preparacion, p.dosis_ml, p.tipo_preparacion2, p.dosis_ml2 FROM entregas_dosis e "
+                   "JOIN preparaciones p ON p.id = e.preparacion_id "
                    "WHERE e.id = ?", (ent_id,)).fetchone()
     if e is None or accion not in ("devolver", "quitar-devolucion", "motivo", "deshacer"):
         abort(404)
     if accion == "devolver":
         db.execute("UPDATE entregas_dosis SET estado = 'devuelta', devuelta_hora = ?, ml = ? WHERE id = ?",
-                   (datetime.now().strftime(dosis.FMT), e["dosis_ml"], ent_id))
+                   (datetime.now().strftime(dosis.FMT), dosis.ml_entregado(e), ent_id))
     elif accion == "quitar-devolucion":
         db.execute("UPDATE entregas_dosis SET estado = 'entregada', devuelta_hora = NULL, motivo = NULL, ml = NULL WHERE id = ?",
                    (ent_id,))
@@ -1596,6 +1623,18 @@ def cambiar_entrega(ent_id, accion):
         flash("Entrega deshecha.")
     db.commit()
     return volver_preparaciones(None if accion in ("devolver", "quitar-devolucion", "motivo") else e["preparacion_id"])
+
+
+@app.route("/entregas/<int:ent_id>/preparados", methods=["POST"])
+def preparados_entregados(ent_id):
+    """Tarjeta de entrega de una indicación con dos preparados: se entregaron los dos o solo uno."""
+    db = get_db()
+    falta = request.form.get("sin_entregar", type=int)
+    db.execute("UPDATE entregas_dosis SET sin_entregar = ? WHERE id = ? AND estado = 'entregada'",
+               (falta if falta in (1, 2) else None, ent_id))
+    db.commit()
+    hecho = ",".join(x for x in (request.form.get("hecho") or str(ent_id)).split(",") if x.isdigit())
+    return volver_preparaciones(None, ancla="entrega", hecho=hecho)
 
 
 @app.route("/preparaciones/<int:prep_id>/eliminar", methods=["POST"])
@@ -1944,13 +1983,13 @@ def estadisticas():
         "preparaciones": contar("SELECT COUNT(*) FROM preparaciones"),
         "prep_dosis": contar("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones"),
         "prep_ml": contar("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones"),
-        "prep_formula": contar("SELECT COUNT(*) FROM preparaciones WHERE lower(tipo_preparacion) LIKE '%rmula%'"),
+        "prep_formula": contar("SELECT COUNT(*) FROM preparaciones WHERE lower(" + dosis.TIPO_SQL + ") LIKE '%rmula%'"),
         "prep_fortificadas": contar("SELECT COUNT(*) FROM preparaciones WHERE lower(tipo_preparacion) LIKE '%fortific%'"),
         "prep_bebes": contar("SELECT COUNT(DISTINCT lower(bebe_nombre || ' ' || bebe_apellido)) FROM preparaciones"),
         "prep_servicio": dict(db.execute("SELECT servicio, COUNT(*) FROM preparaciones GROUP BY servicio").fetchall()),
         "prep_tipo": db.execute(
-            "SELECT MIN(tipo_preparacion) AS clave, COUNT(*) AS total, SUM(dosis_ml * cantidad_dosis) AS ml "
-            "FROM preparaciones GROUP BY lower(tipo_preparacion) ORDER BY total DESC"
+            "SELECT MIN(" + dosis.TIPO_SQL + ") AS clave, COUNT(*) AS total, SUM(dosis_ml * cantidad_dosis) AS ml "
+            "FROM preparaciones GROUP BY lower(" + dosis.TIPO_SQL + ") ORDER BY total DESC"
         ).fetchall(),
         "por_mes": db.execute(
             "SELECT substr(fecha_registro, 1, 7) AS mes, COUNT(*) AS total FROM madres GROUP BY mes ORDER BY mes DESC LIMIT 12"
