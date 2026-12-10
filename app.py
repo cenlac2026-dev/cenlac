@@ -68,8 +68,13 @@ INTERNACIONES = {"conjunta": "Internación conjunta en maternidad", "neonatologi
 TIPOS_REGISTRO = {"extraccion": "Extracción", "estimulo": "Estímulo"}
 TIPOS_LECHE = {"calostro": "Calostro", "transicion": "De transición", "madura": "Madura"}
 SERVICIOS = {"maternidad": "Maternidad", "neonatologia": "Neonatología", "pediatria": "Pediatría"}
-SUGERENCIAS_PREPARACION = ["Leche humana pasteurizada", "Leche humana fortificada", "Calostroterapia", "Leche de la propia madre", "Leche de fórmula"]
-TIPOS_RAPIDOS = ["Leche humana pasteurizada", "Leche humana fortificada", "Calostroterapia", "Leche de fórmula"]
+# Tipos de preparado (pedido 10/12). "Leche de fórmula especial" pide nombre, concentración y motivo.
+TIPOS_RAPIDOS = ["Leche humana", "Calostro", "Leche de transición", "Leche madura", "Leche humana pasteurizada", "Leche humana fortificada", "Leche de fórmula de inicio 1",
+                 "Leche de fórmula de continuación 2", "Leche de fórmula para prematuros", "Leche de fórmula Kass 1000",
+                 "Leche de fórmula especial"]
+SUGERENCIAS_PREPARACION = TIPOS_RAPIDOS + ["Calostroterapia", "Leche de la propia madre"]
+SUGERENCIAS_ESPECIAL = ["Sin lactosa", "Hidrolizado extenso de proteínas", "A base de aminoácidos", "Antirreflujo (AR)",
+                        "A base de soja", "Hipercalórica"]
 SUGERENCIAS_FORTIFICADOR = ["Fortificador de leche humana en polvo", "Fortificador líquido", "Módulo proteico",
                             "Triglicéridos de cadena media (TCM)"]
 SUGERENCIAS_CONCENTRACION = ["1 sobre cada 25 ml", "1 sobre cada 50 ml", "Media dosis (1 sobre cada 50 ml)",
@@ -233,7 +238,7 @@ def close_db(_exc):
 COLUMNAS_NUEVAS = {
     "madres": ["factores_riesgo", "patologias_cronicas", "fecha_alta", "alta_observaciones",
                "consentimiento_archivo", "consentimiento_fecha", "consentimiento_subido"],
-    "preparaciones": ["fortificador", "concentracion"],
+    "preparaciones": ["fortificador", "concentracion", "formula_especial", "especial_concentracion", "especial_detalle"],
     "bebes": ["factores_riesgo", "patologias_cronicas", "sexo", "eg_semanas", "eg_dias", "peso_nacimiento"],
 }
 
@@ -1164,6 +1169,10 @@ def es_fortificada(tipo):
     return "fortific" in (tipo or "").lower()
 
 
+def es_formula_especial(tipo):
+    return "especial" in (tipo or "").lower()
+
+
 def volver_preparaciones(prep_id=None, ancla=None, **extra):
     """Vuelve a la pantalla de preparaciones conservando los filtros y la consulta que estaban abiertos."""
     destino = request.form.get("volver") or ""
@@ -1215,6 +1224,9 @@ def preparaciones():
         fortificada = es_fortificada(tipo)
         if fortificada and not texto("fortificador"):
             errores.append("Indique el fortificador usado en la leche fortificada.")
+        especial = es_formula_especial(tipo)
+        if especial and not texto("formula_especial"):
+            errores.append("Indique cuál es la leche de fórmula especial.")
         servicio = texto("servicio")
         if servicio not in SERVICIOS:
             errores.append("Indique si el bebé está internado en maternidad, neonatología o pediatría.")
@@ -1227,12 +1239,14 @@ def preparaciones():
         cur = db.execute(
             "INSERT INTO preparaciones (fecha, hora_entrega, tipo_preparacion, dosis_ml, frecuencia, cantidad_dosis, "
             "bebe_nombre, bebe_apellido, servicio, observaciones, fortificador, concentracion, usuario_id, "
-            "agente2_id, agente3_id, indicado_por, hora_primera_dosis, frecuencia_horas) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "agente2_id, agente3_id, indicado_por, hora_primera_dosis, frecuencia_horas, "
+            "formula_especial, especial_concentracion, especial_detalle) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (fecha, hora, tipo, ml_dosis, f"Cada {int(cada)} horas", int(cantidad),
              texto("bebe_nombre"), texto("bebe_apellido"), servicio, texto("observaciones"),
              texto("fortificador") if fortificada else None, texto("concentracion") if fortificada else None,
-             usuario_id_actual(), *extra, texto("indicado_por"), primera, int(cada)),
+             usuario_id_actual(), *extra, texto("indicado_por"), primera, int(cada),
+             *((texto("formula_especial"), texto("especial_concentracion"), texto("especial_detalle")) if especial else (None, None, None))),
         )
         nueva = cur.lastrowid
         anterior = texto("reformula")
@@ -1333,7 +1347,7 @@ def preparaciones():
                  "devueltas": hoy_ev.get("devuelta", (0, 0))[0] + hoy_ev.get("vencida", (0, 0))[0],
                  "ml_descartados": hoy_ev.get("devuelta", (0, 0))[1] + hoy_ev.get("vencida", (0, 0))[1],
                  "a_resolver": a_resolver},
-        sug_fortificador=SUGERENCIAS_FORTIFICADOR, sug_concentracion=SUGERENCIAS_CONCENTRACION, tipos_rapidos=TIPOS_RAPIDOS,
+        sug_fortificador=SUGERENCIAS_FORTIFICADOR, sug_concentracion=SUGERENCIAS_CONCENTRACION, tipos_rapidos=TIPOS_RAPIDOS, sug_especial=SUGERENCIAS_ESPECIAL,
         sug_indicado=[f[0] for f in db.execute(
             "SELECT indicado_por FROM preparaciones WHERE indicado_por IS NOT NULL AND indicado_por != '' "
             "GROUP BY indicado_por ORDER BY MAX(id) DESC LIMIT 20").fetchall()],

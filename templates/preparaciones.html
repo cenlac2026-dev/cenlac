@@ -30,6 +30,14 @@
         <label>Concentración<input name="concentracion" id="prep-concentracion" list="lista-concentraciones" placeholder="Ej.: 1 sobre cada 25 ml" value="{{ reformula.concentracion or '' if reformula else '' }}"></label>
       </div>
     </div>
+    <div class="bloque-fortificacion bloque-especial" id="bloque-especial" hidden>
+      <p class="nota">🍼 Leche de fórmula especial: complete cuál es, cómo se prepara y por qué se indica.</p>
+      <div class="grilla">
+        <label>Nombre de la fórmula *<input name="formula_especial" id="prep-especial" list="lista-especiales" maxlength="80" placeholder="Ej.: sin lactosa" value="{{ reformula.formula_especial or '' if reformula else '' }}"></label>
+        <label>Concentración o dilución<input name="especial_concentracion" maxlength="80" placeholder="Ej.: 1 medida cada 30 ml" value="{{ reformula.especial_concentracion or '' if reformula else '' }}"></label>
+        <label class="ancho">Motivo o detalle de la indicación<input name="especial_detalle" maxlength="160" placeholder="Ej.: alergia a la proteína de la leche de vaca" value="{{ reformula.especial_detalle or '' if reformula else '' }}"></label>
+      </div>
+    </div>
     <div class="grilla">
       <label>Dosis por vez (ml) *<input type="number" name="dosis_ml" id="prep-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" required value="{{ '%g' % reformula.dosis_ml if reformula else '' }}" placeholder="Ej.: 20"></label>
       <div class="d-doble"><label for="prep-cada">Frecuencia *</label>
@@ -72,6 +80,7 @@
   <div class="d-prev" id="prep-vista" aria-live="polite"></div>
   </div>
   <datalist id="lista-fortificadores">{% for s in sug_fortificador %}<option value="{{ s }}">{% endfor %}</datalist>
+  <datalist id="lista-especiales">{% for s in sug_especial %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="lista-concentraciones">{% for s in sug_concentracion %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="lista-indicado">{% for s in sug_indicado %}<option value="{{ s }}">{% endfor %}</datalist>
   <datalist id="lista-bebes-nombre">{% for b in bebes %}<option value="{{ b.nombre }}">{% endfor %}</datalist>
@@ -110,6 +119,7 @@
       <span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span>
       <span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in p.tipo_preparacion | lower else ('etiqueta-formula' if 'rmula' in p.tipo_preparacion | lower else 'd-tipo') }}">{{ p.tipo_preparacion }}</span>
       {% if p.fortificador %}<div class="d-info">Fortificada con <b>{{ p.fortificador }}</b>{% if p.concentracion %} · {{ p.concentracion }}{% endif %}</div>{% endif %}
+      {% if p.formula_especial %}<div class="d-info">Fórmula especial: <b>{{ p.formula_especial }}</b>{% if p.especial_concentracion %} · {{ p.especial_concentracion }}{% endif %}{% if p.especial_detalle %} · {{ p.especial_detalle }}{% endif %}</div>{% endif %}
       <div class="d-datos"><b>{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ (p.dosis_ml * p.cantidad_dosis) | ml }}</b></div>
       <div class="d-info">Indicó <b>{{ p.indicado_por or 'sin dato' }}</b> · entregada {{ t.entrega.strftime('%H:%M') }}{% if t.entrega.date() != ahora.date() %} ({{ t.entrega.strftime('%d/%m') }}){% endif %} · 1ª dosis {{ t.primera.strftime('%H:%M') }}</div>
       {% if p.observaciones %}<div class="d-info">Obs.: {{ p.observaciones }}</div>{% endif %}
@@ -305,6 +315,7 @@
     var JERINGA_HASTA = {{ JERINGA_HASTA }};
     var $ = function (s) { return document.querySelector(s); };
     var tipo = $('#prep-tipo'), otro = $('#prep-otro'), bloque = $('#bloque-fortificacion'), fortificador = $('#prep-fortificador');
+    var bloqueEsp = $('#bloque-especial'), especial = $('#prep-especial');
     var dosis = $('#prep-dosis'), cada = $('#prep-cada'), cant = $('#prep-cantidad'), primera = $('#prep-primera'), hora = $('#prep-hora');
     var vista = $('#prep-vista'), total = $('#prep-total');
     var tocadaPrimera = false;
@@ -332,6 +343,7 @@
     function pintar() {
       var t = tipoActual().toLowerCase(), fort = t.indexOf('fortific') >= 0;
       bloque.hidden = !fort; fortificador.required = fort;
+      var esp = t.indexOf('especial') >= 0; bloqueEsp.hidden = !esp; especial.required = esp;
       document.querySelectorAll('.tipos-rapidos .chip-tipo').forEach(function (b) { b.classList.toggle('elegido', !otro.value.trim() && b.dataset.tipo === tipo.value); });
       otro.classList.toggle('elegido', !!otro.value.trim());
       document.querySelectorAll('#prep-cadas [data-h]').forEach(function (b) { b.classList.toggle('elegido', b.dataset.h === cada.value); });

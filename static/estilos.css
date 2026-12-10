@@ -745,3 +745,5 @@ button.ed-serie.on i { opacity: 1; }
 .ed-mot-f small { color: var(--suave); font-size: .8rem; }
 .ed-pbar { display: inline-block; width: 56px; height: 8px; background: #eef3f9; border-radius: 4px; margin-left: 8px; vertical-align: middle; overflow: hidden; }
 .ed-pbar i { display: block; height: 100%; background: #2a73b8; }
+.bloque-especial { background: #eef6fc; border-color: #8fc3e6; margin-top: 10px; }
+.bloque-especial .nota { color: var(--celeste-oscuro); }
