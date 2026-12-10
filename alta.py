@@ -8,6 +8,8 @@ from datetime import date, datetime
 
 from fpdf import FPDF
 
+import cierre
+
 CARPETA_IMG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "alta")
 
 LAVANDA = (113, 89, 184)
@@ -231,7 +233,7 @@ def portada(pdf, d, fecha_alta):
     pdf.multi_cell(W - 60, 6.2, limpiar(texto), align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(7)
 
-    cifras = [(f"{d['ml']:,.0f}".replace(",", ".") + " ml", "de leche donada"),
+    cifras = [(cierre.num(d['ml'], "ml"), "de leche donada"),
               (str(d["extracciones"]), "extracciones"),
               (str(d["dias"]), "días como donante")]
     ancho, sep = 46, 6
