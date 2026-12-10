@@ -246,8 +246,8 @@
 <h2>🧪 Preparaciones</h2>
 <div class="cifras">
   <div class="cifra"><span>{{ d.preparaciones }}</span>Preparaciones realizadas</div>
-  <div class="cifra"><span>{{ d.prep_dosis }}</span>Dosis entregadas</div>
-  <div class="cifra"><span>{{ d.prep_ml | ml }}</span>Leche entregada</div>
+  <div class="cifra"><span>{{ d.prep_dosis }}</span>Dosis indicadas</div>
+  <div class="cifra"><span>{{ d.prep_ml | ml }}</span>Leche indicada</div>
   <div class="cifra"><span>{{ d.prep_bebes }}</span>Bebés que recibieron</div>
   <div class="cifra"><span>{{ d.prep_fortificadas }}</span>💪 Con leche fortificada</div>
   <div class="cifra"><span>{{ d.prep_formula }}</span>🍼 Con leche de fórmula</div>
@@ -255,6 +255,7 @@
   <div class="cifra"><span>{{ d.prep_servicio.get('neonatologia', 0) }}</span>🏥 Para neonatología</div>
   <div class="cifra"><span>{{ d.prep_servicio.get('pediatria', 0) }}</span>🧸 Para pediatría</div>
 </div>
+{% include "_est_dosis.html" %}
 {% if d.prep_tipo %}
 <section class="tarjeta">
   <h2>Por tipo de preparación</h2>

@@ -1,0 +1,26 @@
+{# Estadísticas de dosis entregadas, devueltas y vencidas. Los datos los arma estadisticas_dosis.py y los dibuja static/est_dosis.js. #}
+<section class="tarjeta ed" id="ed">
+  <h2>💧 Dosis entregadas y devueltas</h2>
+  <div class="ed-filtros">
+    <div class="ed-chips" id="ed-per" role="group" aria-label="Período"></div>
+    <div class="ed-chips" id="ed-serv" role="group" aria-label="Servicio"></div>
+  </div>
+  <div class="ed-cifras" id="ed-cif"></div>
+  <h3 id="ed-graf-tit"></h3>
+  <div class="ed-ley" id="ed-ley"></div>
+  <div class="ed-graf" id="ed-graf"></div>
+  <details class="ed-tabla"><summary>Ver como tabla</summary><div class="tabla-contenedor" id="ed-tabla-graf"></div></details>
+</section>
+<section class="tarjeta ed">
+  <h2>↩️ Devoluciones por motivo</h2>
+  <p class="nota" id="ed-mot-nota"></p>
+  <div class="ed-mot" id="ed-mot"></div>
+</section>
+<section class="tarjeta ed">
+  <h2>🏥 Dosis por servicio</h2>
+  <div class="tabla-contenedor" id="ed-serv-t"></div>
+  <h2 class="ed-sep">🧪 Dosis por tipo de preparación</h2>
+  <div class="tabla-contenedor" id="ed-tipo-t"></div>
+</section>
+<script id="ed-datos" type="application/json">{{ dosis_est | tojson }}</script>
+<script src="{{ url_for('static', filename='est_dosis.js') }}" defer></script>
