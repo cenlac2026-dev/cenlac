@@ -413,7 +413,7 @@ def formato_percentil(valor):
 def formato_ml(valor):
     if valor is None:
         return "-"
-    return f"{valor:g} ml"
+    return cierre.num(valor, "ml")
 
 
 @app.context_processor
