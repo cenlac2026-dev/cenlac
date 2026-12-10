@@ -47,6 +47,8 @@ PERMISO_PANTALLA = {
     "nueva": "editar",
     "editar": "editar",
     "eliminar": "eliminar",
+    "papelera_preparaciones": "eliminar",
+    "restaurar_preparacion": "eliminar",
     "estadisticas": "estadisticas",
     "cierre_mensual": "cierre",
     "cierre_pdf": "cierre_imprimir",

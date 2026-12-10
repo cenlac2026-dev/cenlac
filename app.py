@@ -1,5 +1,6 @@
 """CENLAC - Registro de madres donantes del Centro de Lactancia N° 10."""
 import base64
+import json
 import os
 import re
 import socket
@@ -207,6 +208,16 @@ CREATE TABLE IF NOT EXISTS entregas_dosis (
 );
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_prep ON entregas_dosis(preparacion_id, numero);
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_fecha ON entregas_dosis(fecha_hora);
+-- Papelera: copia de cada preparación eliminada con sus entregas, para poder restaurarla.
+CREATE TABLE IF NOT EXISTS preparaciones_borradas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    preparacion_id INTEGER NOT NULL,
+    borrada TEXT NOT NULL,
+    usuario_id INTEGER,
+    datos TEXT NOT NULL,
+    entregas TEXT NOT NULL,
+    restaurada TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_extracciones_madre ON extracciones(madre_id, fecha_hora);
 """
 
@@ -1601,11 +1612,56 @@ def cambiar_entrega(ent_id, accion):
 @app.route("/preparaciones/<int:prep_id>/eliminar", methods=["POST"])
 def eliminar_preparacion(prep_id):
     db = get_db()
+    prep = db.execute("SELECT * FROM preparaciones WHERE id = ?", (prep_id,)).fetchone()
+    if prep is None:
+        abort(404)
+    # Antes de borrar se guarda una copia completa en la papelera, para poder restaurarla.
+    entregas = [dict(e) for e in db.execute("SELECT * FROM entregas_dosis WHERE preparacion_id = ? ORDER BY id", (prep_id,))]
+    db.execute("INSERT INTO preparaciones_borradas (preparacion_id, borrada, usuario_id, datos, entregas) VALUES (?, ?, ?, ?, ?)",
+               (prep_id, datetime.now().strftime("%Y-%m-%d %H:%M"), usuario_id_actual(),
+                json.dumps(dict(prep), default=str, ensure_ascii=False), json.dumps(entregas, default=str, ensure_ascii=False)))
     db.execute("DELETE FROM entregas_dosis WHERE preparacion_id = ?", (prep_id,))
     db.execute("DELETE FROM preparaciones WHERE id = ?", (prep_id,))
     db.commit()
-    flash("Preparación eliminada.")
+    flash("Preparación eliminada. Si fue un error, se puede restaurar desde la papelera.")
     return redirect(url_for("preparaciones"))
+
+
+@app.route("/preparaciones/papelera")
+def papelera_preparaciones():
+    db = get_db()
+    filas = db.execute(
+        "SELECT b.*, u.nombre AS usuario_nombre FROM preparaciones_borradas b LEFT JOIN usuarios u ON u.id = b.usuario_id "
+        "ORDER BY b.id DESC LIMIT 200").fetchall()
+    borradas = [{"b": b, "p": json.loads(b["datos"]), "n_entregas": len(json.loads(b["entregas"]))} for b in filas]
+    return render_template("papelera.html", borradas=borradas)
+
+
+@app.route("/preparaciones/papelera/<int:borrada_id>/restaurar", methods=["POST"])
+def restaurar_preparacion(borrada_id):
+    db = get_db()
+    b = db.execute("SELECT * FROM preparaciones_borradas WHERE id = ? AND restaurada IS NULL", (borrada_id,)).fetchone()
+    if b is None:
+        flash("Esa preparación ya fue restaurada o no existe.", "error")
+        return redirect(url_for("papelera_preparaciones"))
+    datos = json.loads(b["datos"])
+    if db.execute("SELECT 1 FROM preparaciones WHERE id = ?", (datos["id"],)).fetchone():
+        flash("Ya existe una preparación con ese número.", "error")
+        return redirect(url_for("papelera_preparaciones"))
+
+    # Se vuelve a insertar con el mismo número (id), así las entregas quedan unidas a su preparación.
+    def insertar(tabla, fila):
+        cols = list(fila)
+        db.execute(f"INSERT INTO {tabla} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
+                   tuple(fila[c] for c in cols))
+    insertar("preparaciones", datos)
+    for e in json.loads(b["entregas"]):
+        insertar("entregas_dosis", e)
+    db.execute("UPDATE preparaciones_borradas SET restaurada = ? WHERE id = ?",
+               (datetime.now().strftime("%Y-%m-%d %H:%M"), borrada_id))
+    db.commit()
+    flash("Preparación restaurada con sus entregas.")
+    return redirect(url_for("preparaciones") + f"#prep-{datos['id']}")
 
 
 MESES_CORTOS = cierre.MESES_CORTOS

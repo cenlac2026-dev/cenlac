@@ -178,7 +178,7 @@
       </div>
     </form>
     {% endfor %}
-    <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="d-borrar p-eliminar" onsubmit="return confirm('¿Eliminar esta preparación y sus entregas?')">
+    <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="d-borrar p-eliminar" onsubmit="return confirm('¿Eliminar esta preparación y sus entregas?\n\nSi es un cambio de indicación, use «Nueva indicación»: así la anterior queda en el historial.')">
       <button type="submit" class="quitar" title="Eliminar preparación">✕ Eliminar</button>
     </form>
   </article>
@@ -187,6 +187,7 @@
 {% else %}
 <div class="vacio-grande"><div>🧪</div><p>No hay prescripciones en curso{% if filtro %} con este filtro{% endif %}.</p></div>
 {% endif %}
+{% if puede("eliminar") %}<p class="d-papelera"><a class="d-link" href="{{ url_for('papelera_preparaciones') }}">🗑️ Preparaciones eliminadas (papelera)</a></p>{% endif %}
 {% if altas %}
 <details class="d-altas" id="altas"{{ ' open' if request.args.get('ver_altas') }}><summary>🏠 Altas registradas ({{ altas | length }})</summary>
   <ul>{% for a in altas %}
