@@ -28,8 +28,9 @@ TAREAS_AGENTE = [
     ("controles", "Controles de bebés", "controles_bebe", "fecha", (242, 155, 181)),
     ("dosis", "Dosis entregadas", "entregas_dosis", "fecha_hora", (232, 142, 92)),
 ]
-# Condición extra por tarea: de las dosis solo cuentan las entregadas (no las devueltas ni las vencidas).
-FILTRO_TAREA = {"dosis": " AND estado = 'entregada'"}
+# Condición extra por tarea: de las dosis solo cuentan las entregadas (no las devueltas ni las vencidas)
+# y de las preparaciones, las que no se eliminaron.
+FILTRO_TAREA = {"dosis": " AND estado = 'entregada'", "preparaciones": " AND eliminada IS NULL"}
 AGENTES_EXTRA = ("agente2_id", "agente3_id")  # tareas hechas por 2 o 3 agentes
 ROLES_AGENTE = {"admin": "Administrador", "jefe": "Jefe", "agente": "Agente", "consulta": "Consulta"}
 
@@ -83,7 +84,7 @@ METRICAS_PROYECCION = [
     ("extraida", "Leche extraída por mes", "ml",
      "SELECT substr(fecha_hora, 1, 7), SUM(cantidad_ml) FROM extracciones GROUP BY 1"),
     ("entregada", "Leche entregada en preparaciones por mes", "ml",
-     "SELECT substr(fecha, 1, 7), SUM(dosis_ml * cantidad_dosis) FROM preparaciones GROUP BY 1"),
+     "SELECT substr(fecha, 1, 7), SUM(dosis_ml * cantidad_dosis) FROM preparaciones WHERE eliminada IS NULL GROUP BY 1"),
     ("madres", "Madres donantes nuevas por mes", "madres",
      "SELECT substr(fecha_registro, 1, 7), COUNT(*) FROM madres GROUP BY 1"),
 ]
@@ -176,11 +177,11 @@ def _resumen(db, clave):
         "extracciones": uno("SELECT COUNT(*) FROM extracciones WHERE tipo = 'extraccion' AND substr(fecha_hora, 1, 7) = ?", clave),
         "estimulos": uno("SELECT COUNT(*) FROM extracciones WHERE tipo = 'estimulo' AND substr(fecha_hora, 1, 7) = ?", clave),
         "ml_extraidos": uno("SELECT COALESCE(SUM(cantidad_ml), 0) FROM extracciones WHERE substr(fecha_hora, 1, 7) = ?", clave),
-        "preparaciones": uno("SELECT COUNT(*) FROM preparaciones WHERE substr(fecha, 1, 7) = ?", clave),
-        "dosis": uno("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones WHERE substr(fecha, 1, 7) = ?", clave),
-        "ml_entregados": uno("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones WHERE substr(fecha, 1, 7) = ?", clave),
+        "preparaciones": uno("SELECT COUNT(*) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
+        "dosis": uno("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
+        "ml_entregados": uno("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
         "bebes_receptores": uno("SELECT COUNT(DISTINCT lower(bebe_nombre || ' ' || bebe_apellido)) FROM preparaciones "
-                                "WHERE substr(fecha, 1, 7) = ?", clave),
+                                "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
         "actividades": uno("SELECT COUNT(*) FROM actividades WHERE substr(fecha_hora, 1, 7) = ?", clave),
         "altas": uno("SELECT COUNT(*) FROM madres WHERE substr(fecha_alta, 1, 7) = ?", clave),
     }
@@ -211,10 +212,10 @@ def datos_cierre(db, anio, mes, tipos_leche, servicios, actividades):
             "FROM madres WHERE substr(fecha_registro, 1, 7) = ? ORDER BY fecha_registro", (clave,)).fetchall(),
         "prep_tipo": db.execute(
             "SELECT MIN(" + TIPO_SQL + "), COUNT(*), SUM(cantidad_dosis), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
-            "WHERE substr(fecha, 1, 7) = ? GROUP BY lower(" + TIPO_SQL + ") ORDER BY 4 DESC", (clave,)).fetchall(),
+            "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ? GROUP BY lower(" + TIPO_SQL + ") ORDER BY 4 DESC", (clave,)).fetchall(),
         "prep_servicio": [(servicios.get(k, k), n, ml) for k, n, ml in db.execute(
             "SELECT servicio, COUNT(*), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
-            "WHERE substr(fecha, 1, 7) = ? GROUP BY servicio", (clave,)).fetchall()],
+            "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ? GROUP BY servicio", (clave,)).fetchall()],
         "act_tipo": [(actividades[k][0], n) for k, n in db.execute(
             "SELECT tipo, COUNT(*) FROM actividades WHERE substr(fecha_hora, 1, 7) = ? GROUP BY tipo ORDER BY 2 DESC",
             (clave,)).fetchall()],
