@@ -1,6 +1,5 @@
 """CENLAC - Registro de madres donantes del Centro de Lactancia N° 10."""
 import base64
-import json
 import os
 import re
 import socket
@@ -192,7 +191,9 @@ CREATE TABLE IF NOT EXISTS preparaciones (
     alta_usuario_id INTEGER,
     tipo_preparacion2 TEXT,
     dosis_ml2 REAL,
-    forma_dos TEXT
+    forma_dos TEXT,
+    eliminada TEXT,
+    eliminada_usuario_id INTEGER
 );
 -- Cada entrega de una dosis de una preparación (un clic en su horario). Una misma toma puede entregarse
 -- otra vez pasadas 8 horas. Estado: entregada, devuelta (volvió sin usar) o vencida (no se usó en 24 h).
@@ -212,16 +213,6 @@ CREATE TABLE IF NOT EXISTS entregas_dosis (
 );
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_prep ON entregas_dosis(preparacion_id, numero);
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_fecha ON entregas_dosis(fecha_hora);
--- Papelera: copia de cada preparación eliminada con sus entregas, para poder restaurarla.
-CREATE TABLE IF NOT EXISTS preparaciones_borradas (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    preparacion_id INTEGER NOT NULL,
-    borrada TEXT NOT NULL,
-    usuario_id INTEGER,
-    datos TEXT NOT NULL,
-    entregas TEXT NOT NULL,
-    restaurada TEXT
-);
 CREATE INDEX IF NOT EXISTS idx_extracciones_madre ON extracciones(madre_id, fecha_hora);
 """
 
@@ -361,7 +352,8 @@ def init_db():
         for col, tipo_col in (("indicado_por", "TEXT"), ("hora_primera_dosis", "TEXT"),
                               ("frecuencia_horas", "INTEGER"), ("reemplazada_por", "INTEGER"),
                               ("alta_fecha_hora", "TEXT"), ("alta_usuario_id", "INTEGER"),
-                              ("tipo_preparacion2", "TEXT"), ("dosis_ml2", "REAL"), ("forma_dos", "TEXT")):
+                              ("tipo_preparacion2", "TEXT"), ("dosis_ml2", "REAL"), ("forma_dos", "TEXT"),
+                              ("eliminada", "TEXT"), ("eliminada_usuario_id", "INTEGER")):
             if col not in existentes:
                 db.execute(f"ALTER TABLE preparaciones ADD COLUMN {col} {tipo_col}")
         if "sin_entregar" not in {fila[1] for fila in db.execute("PRAGMA table_info(entregas_dosis)")}:
@@ -1301,7 +1293,7 @@ def preparaciones():
     desde = (date.today() - timedelta(days=2)).isoformat()
     lista = db.execute(
         "SELECT p.*, u.nombre AS cargo_nombre FROM preparaciones p LEFT JOIN usuarios u ON u.id = p.usuario_id "
-        "WHERE p.fecha >= ? AND p.reemplazada_por IS NULL AND p.frecuencia_horas IS NOT NULL AND p.alta_fecha_hora IS NULL ORDER BY p.fecha DESC, p.hora_entrega DESC, p.id DESC",
+        "WHERE p.fecha >= ? AND p.reemplazada_por IS NULL AND p.frecuencia_horas IS NOT NULL AND p.alta_fecha_hora IS NULL AND p.eliminada IS NULL ORDER BY p.fecha DESC, p.hora_entrega DESC, p.id DESC",
         (desde,)).fetchall()
     eventos = dosis.eventos_por_toma(db, [p["id"] for p in lista])
     tarjetas = [dosis.armar_tarjeta(p, eventos, ahora) for p in lista]
@@ -1322,7 +1314,7 @@ def preparaciones():
     hoy = date.today().isoformat()
     resumen = db.execute(
         "SELECT COUNT(*), COALESCE(SUM(cantidad_dosis), 0), COALESCE(SUM(dosis_ml * cantidad_dosis), 0) "
-        "FROM preparaciones WHERE fecha = ? AND reemplazada_por IS NULL", (hoy,)).fetchone()
+        "FROM preparaciones WHERE fecha = ? AND reemplazada_por IS NULL AND eliminada IS NULL", (hoy,)).fetchone()
     hoy_ev = db.execute(
         "SELECT e.estado, COUNT(*), COALESCE(SUM(COALESCE(e.ml, " + dosis.ML_ENTREGADO_SQL + ")), 0) FROM entregas_dosis e "
         "JOIN preparaciones p ON p.id = e.preparacion_id WHERE e.fecha_hora >= ? GROUP BY e.estado",
@@ -1372,7 +1364,7 @@ def preparaciones():
     altas = db.execute(
         "SELECT p.*, u.nombre AS alta_nombre, (SELECT COUNT(*) FROM entregas_dosis e WHERE e.preparacion_id = p.id "
         "AND e.estado = 'entregada') AS entregadas FROM preparaciones p LEFT JOIN usuarios u ON u.id = p.alta_usuario_id "
-        "WHERE p.alta_fecha_hora >= ? ORDER BY p.alta_fecha_hora DESC",
+        "WHERE p.alta_fecha_hora >= ? AND p.eliminada IS NULL ORDER BY p.alta_fecha_hora DESC",
         ((date.today() - timedelta(days=2)).isoformat(),)).fetchall()
     reformula = request.args.get("reformular", type=int)
     reformula = db.execute("SELECT * FROM preparaciones WHERE id = ?", (reformula,)).fetchone() if reformula else None
@@ -1650,57 +1642,33 @@ def preparados_entregados(ent_id):
 
 @app.route("/preparaciones/<int:prep_id>/eliminar", methods=["POST"])
 def eliminar_preparacion(prep_id):
+    """Quita la indicación de la pantalla, pero las dosis ya entregadas siguen en el listado de entregas.
+    Queda en la papelera y se puede restaurar."""
     db = get_db()
-    prep = db.execute("SELECT * FROM preparaciones WHERE id = ?", (prep_id,)).fetchone()
-    if prep is None:
-        abort(404)
-    # Antes de borrar se guarda una copia completa en la papelera, para poder restaurarla.
-    entregas = [dict(e) for e in db.execute("SELECT * FROM entregas_dosis WHERE preparacion_id = ? ORDER BY id", (prep_id,))]
-    db.execute("INSERT INTO preparaciones_borradas (preparacion_id, borrada, usuario_id, datos, entregas) VALUES (?, ?, ?, ?, ?)",
-               (prep_id, datetime.now().strftime("%Y-%m-%d %H:%M"), usuario_id_actual(),
-                json.dumps(dict(prep), default=str, ensure_ascii=False), json.dumps(entregas, default=str, ensure_ascii=False)))
-    db.execute("DELETE FROM entregas_dosis WHERE preparacion_id = ?", (prep_id,))
-    db.execute("DELETE FROM preparaciones WHERE id = ?", (prep_id,))
+    db.execute("UPDATE preparaciones SET eliminada = ?, eliminada_usuario_id = ? WHERE id = ? AND eliminada IS NULL",
+               (datetime.now().strftime("%Y-%m-%d %H:%M"), usuario_id_actual(), prep_id))
     db.commit()
-    flash("Preparación eliminada. Si fue un error, se puede restaurar desde la papelera.")
+    flash("Indicación eliminada. Sus entregas siguen en el listado y se puede restaurar desde la papelera.")
     return redirect(url_for("preparaciones"))
 
 
 @app.route("/preparaciones/papelera")
 def papelera_preparaciones():
     db = get_db()
-    filas = db.execute(
-        "SELECT b.*, u.nombre AS usuario_nombre FROM preparaciones_borradas b LEFT JOIN usuarios u ON u.id = b.usuario_id "
-        "ORDER BY b.id DESC LIMIT 200").fetchall()
-    borradas = [{"b": b, "p": json.loads(b["datos"]), "n_entregas": len(json.loads(b["entregas"]))} for b in filas]
+    borradas = db.execute(
+        "SELECT p.*, u.nombre AS usuario_nombre, (SELECT COUNT(*) FROM entregas_dosis e WHERE e.preparacion_id = p.id "
+        "AND e.estado = 'entregada') AS n_entregas FROM preparaciones p LEFT JOIN usuarios u ON u.id = p.eliminada_usuario_id "
+        "WHERE p.eliminada IS NOT NULL ORDER BY p.eliminada DESC, p.id DESC LIMIT 200").fetchall()
     return render_template("papelera.html", borradas=borradas)
 
 
-@app.route("/preparaciones/papelera/<int:borrada_id>/restaurar", methods=["POST"])
-def restaurar_preparacion(borrada_id):
+@app.route("/preparaciones/<int:prep_id>/restaurar", methods=["POST"])
+def restaurar_preparacion(prep_id):
     db = get_db()
-    b = db.execute("SELECT * FROM preparaciones_borradas WHERE id = ? AND restaurada IS NULL", (borrada_id,)).fetchone()
-    if b is None:
-        flash("Esa preparación ya fue restaurada o no existe.", "error")
-        return redirect(url_for("papelera_preparaciones"))
-    datos = json.loads(b["datos"])
-    if db.execute("SELECT 1 FROM preparaciones WHERE id = ?", (datos["id"],)).fetchone():
-        flash("Ya existe una preparación con ese número.", "error")
-        return redirect(url_for("papelera_preparaciones"))
-
-    # Se vuelve a insertar con el mismo número (id), así las entregas quedan unidas a su preparación.
-    def insertar(tabla, fila):
-        cols = list(fila)
-        db.execute(f"INSERT INTO {tabla} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
-                   tuple(fila[c] for c in cols))
-    insertar("preparaciones", datos)
-    for e in json.loads(b["entregas"]):
-        insertar("entregas_dosis", e)
-    db.execute("UPDATE preparaciones_borradas SET restaurada = ? WHERE id = ?",
-               (datetime.now().strftime("%Y-%m-%d %H:%M"), borrada_id))
+    db.execute("UPDATE preparaciones SET eliminada = NULL, eliminada_usuario_id = NULL WHERE id = ?", (prep_id,))
     db.commit()
-    flash("Preparación restaurada con sus entregas.")
-    return redirect(url_for("preparaciones") + f"#prep-{datos['id']}")
+    flash("Indicación restaurada.")
+    return redirect(url_for("preparaciones") + f"#prep-{prep_id}")
 
 
 MESES_CORTOS = cierre.MESES_CORTOS
@@ -2036,16 +2004,16 @@ def estadisticas():
         "madres_cronicas": contar("SELECT COUNT(*) FROM madres WHERE COALESCE(patologias_cronicas, '') <> ''"),
         "bebes_riesgo": contar("SELECT COUNT(*) FROM bebes WHERE COALESCE(factores_riesgo, '') <> ''"),
         "bebes_cronicas": contar("SELECT COUNT(*) FROM bebes WHERE COALESCE(patologias_cronicas, '') <> ''"),
-        "preparaciones": contar("SELECT COUNT(*) FROM preparaciones"),
-        "prep_dosis": contar("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones"),
-        "prep_ml": contar("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones"),
-        "prep_formula": contar("SELECT COUNT(*) FROM preparaciones WHERE lower(" + dosis.TIPO_SQL + ") LIKE '%rmula%'"),
-        "prep_fortificadas": contar("SELECT COUNT(*) FROM preparaciones WHERE lower(tipo_preparacion) LIKE '%fortific%'"),
-        "prep_bebes": contar("SELECT COUNT(DISTINCT lower(bebe_nombre || ' ' || bebe_apellido)) FROM preparaciones"),
-        "prep_servicio": dict(db.execute("SELECT servicio, COUNT(*) FROM preparaciones GROUP BY servicio").fetchall()),
+        "preparaciones": contar("SELECT COUNT(*) FROM preparaciones WHERE eliminada IS NULL"),
+        "prep_dosis": contar("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL"),
+        "prep_ml": contar("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL"),
+        "prep_formula": contar("SELECT COUNT(*) FROM preparaciones WHERE eliminada IS NULL AND lower(" + dosis.TIPO_SQL + ") LIKE '%rmula%'"),
+        "prep_fortificadas": contar("SELECT COUNT(*) FROM preparaciones WHERE eliminada IS NULL AND lower(tipo_preparacion) LIKE '%fortific%'"),
+        "prep_bebes": contar("SELECT COUNT(DISTINCT lower(bebe_nombre || ' ' || bebe_apellido)) FROM preparaciones WHERE eliminada IS NULL"),
+        "prep_servicio": dict(db.execute("SELECT servicio, COUNT(*) FROM preparaciones WHERE eliminada IS NULL GROUP BY servicio").fetchall()),
         "prep_tipo": db.execute(
             "SELECT MIN(" + dosis.TIPO_SQL + ") AS clave, COUNT(*) AS total, SUM(dosis_ml * cantidad_dosis) AS ml "
-            "FROM preparaciones GROUP BY lower(" + dosis.TIPO_SQL + ") ORDER BY total DESC"
+            "FROM preparaciones WHERE eliminada IS NULL GROUP BY lower(" + dosis.TIPO_SQL + ") ORDER BY total DESC"
         ).fetchall(),
         "por_mes": db.execute(
             "SELECT substr(fecha_registro, 1, 7) AS mes, COUNT(*) AS total FROM madres GROUP BY mes ORDER BY mes DESC LIMIT 12"

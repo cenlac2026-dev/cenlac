@@ -193,7 +193,7 @@ def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
     """Entregas entre dos fechas (incluidas), con los datos de la preparación, de la más nueva a la más vieja."""
     sql = ("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.servicio, p.tipo_preparacion, p.dosis_ml, "
            "p.tipo_preparacion2, p.dosis_ml2, p.forma_dos, "
-           "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, " + NOMBRES_AGENTES + " "
+           "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, p.eliminada, p.reemplazada_por, " + NOMBRES_AGENTES + " "
            "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id " + JOIN_AGENTES + " "
            "WHERE e.estado != 'vencida' AND e.fecha_hora >= ? AND e.fecha_hora < ?")
     params = [f"{desde} 00:00", f"{(date.fromisoformat(hasta) + timedelta(days=1)).isoformat()} 00:00"]

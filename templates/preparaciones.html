@@ -206,7 +206,7 @@
       </div>
     </form>
     {% endfor %}
-    <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="d-borrar p-eliminar" onsubmit="return confirm('¿Eliminar esta preparación y sus entregas?\n\nSi es un cambio de indicación, use «Nueva indicación»: así la anterior queda en el historial.')">
+    <form method="post" action="{{ url_for('eliminar_preparacion', prep_id=p.id) }}" class="d-borrar p-eliminar" onsubmit="return confirm('¿Eliminar esta indicación? Las dosis ya entregadas siguen en el listado de entregas.\n\nSi es un cambio de indicación, use «Nueva indicación»: así la anterior queda en el historial.')">
       <button type="submit" class="quitar" title="Eliminar preparación">✕ Eliminar</button>
     </form>
   </article>
@@ -215,7 +215,7 @@
 {% else %}
 <div class="vacio-grande"><div>🧪</div><p>No hay prescripciones en curso{% if filtro %} con este filtro{% endif %}.</p></div>
 {% endif %}
-{% if puede("eliminar") %}<p class="d-papelera"><a class="d-link" href="{{ url_for('papelera_preparaciones') }}">🗑️ Preparaciones eliminadas (papelera)</a></p>{% endif %}
+{% if puede("eliminar") %}<p class="d-papelera"><a class="d-link" href="{{ url_for('papelera_preparaciones') }}">🗑️ Indicaciones eliminadas (papelera)</a></p>{% endif %}
 {% if altas %}
 <details class="d-altas" id="altas"{{ ' open' if request.args.get('ver_altas') }}><summary>🏠 Altas registradas ({{ altas | length }})</summary>
   <ul>{% for a in altas %}
@@ -250,7 +250,7 @@
     <td data-l="Entrega" class="t"><b>{{ f.hora.strftime('%H:%M') if f.hora }}</b></td>
     {% if con_bebe %}<td data-l="Bebé">{{ f.bebe }}</td>{% endif %}
     <td data-l="Servicio"><span class="etiqueta serv-{{ e.servicio }}">{{ SERVICIOS[e.servicio] }}</span></td>
-    <td data-l="Preparación">{% if f.comp %}{% for tp, m in f.comp %}{% if e.sin_entregar == loop.index %}<s>{{ tp }} {{ m | ml }}</s> <span class="d-parcial">no se entregó</span>{% else %}{{ tp }} {{ m | ml }}{% endif %}{{ '<br>' | safe if not loop.last }}{% endfor %}{% else %}{{ e.tipo_preparacion }}{% endif %}</td>
+    <td data-l="Preparación">{% if f.comp %}{% for tp, m in f.comp %}{% if e.sin_entregar == loop.index %}<s>{{ tp }} {{ m | ml }}</s> <span class="d-parcial">no se entregó</span>{% else %}{{ tp }} {{ m | ml }}{% endif %}{{ '<br>' | safe if not loop.last }}{% endfor %}{% else %}{{ e.tipo_preparacion }}{% endif %}{% if e.eliminada %}<br><small class="d-parcial">indicación eliminada</small>{% elif e.reemplazada_por %}<br><small>indicación anterior</small>{% endif %}</td>
     <td data-l="Dosis" class="num">{{ f.ml | ml }}<small>{{ f.envase }}</small></td>
     <td data-l="Horario" class="t">{{ f.prog.strftime('%H:%M') }}</td>
     <td data-l="Entregó">{{ quienes(e) if e.usuario_nombre else '—' }}</td>
