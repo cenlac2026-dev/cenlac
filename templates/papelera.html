@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Papelera de preparaciones{% endblock %}
+{% block contenido %}
+<div class="encabezado"><h1>🗑️ Preparaciones eliminadas</h1><a class="boton secundario" href="{{ url_for('preparaciones') }}">Volver a Preparaciones</a></div>
+<p>Cada vez que se elimina una preparación queda guardada acá con sus entregas. Si se borró por error, use <b>Restaurar</b> y vuelve a la lista tal como estaba.</p>
+{% if borradas %}
+<div class="tabla-contenedor">
+<table class="tabla-usuarios">
+  <thead><tr><th>Eliminada</th><th>Bebé</th><th>Preparación</th><th>Indicada</th><th>Entregas</th><th></th></tr></thead>
+  <tbody>
+  {% for x in borradas %}{% set p = x.p %}
+    <tr class="{{ 'inactivo' if x.b.restaurada }}">
+      <td>{{ x.b.borrada[8:10] }}/{{ x.b.borrada[5:7] }} {{ x.b.borrada[11:16] }}{% if x.b.usuario_nombre %}<br><small>por {{ x.b.usuario_nombre }}</small>{% endif %}</td>
+      <td><b>{{ p.bebe_nombre }} {{ p.bebe_apellido }}</b><br><small>{{ SERVICIOS.get(p.servicio, p.servicio) }}</small></td>
+      <td>{{ p.tipo_preparacion }} · {{ p.dosis_ml | ml }} ml{% if p.frecuencia_horas %} cada {{ p.frecuencia_horas }} h{% endif %} · {{ p.cantidad_dosis }} dosis</td>
+      <td>{{ p.fecha[8:10] }}/{{ p.fecha[5:7] }} {{ p.hora_entrega }}{% if p.indicado_por %}<br><small>{{ p.indicado_por }}</small>{% endif %}</td>
+      <td>{{ x.n_entregas }}</td>
+      <td>{% if x.b.restaurada %}<small>Restaurada {{ x.b.restaurada[8:10] }}/{{ x.b.restaurada[5:7] }}</small>{% else %}
+        <form method="post" action="{{ url_for('restaurar_preparacion', borrada_id=x.b.id) }}" class="en-linea"><button type="submit">↩️ Restaurar</button></form>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="vacio-grande"><div>🗑️</div><p>No hay preparaciones eliminadas.</p></div>
+{% endif %}
+{% endblock %}
