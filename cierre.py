@@ -252,8 +252,14 @@ def datos_cierre(db, anio, mes, tipos_leche, servicios, actividades):
     }
 
 
-def num(v, unidad=""):
-    texto = f"{v:,.0f}".replace(",", ".")
+def num(v, unidad="", decimales=3):
+    """Número con punto de miles y coma decimal; muestra los decimales que tenga
+    (hasta `decimales`, sin ceros sobrantes): 1234 → 1.234; 32,75 → 32,75."""
+    v = round(float(v or 0), decimales)
+    texto = f"{v:,.{decimales}f}".rstrip("0").rstrip(".") if decimales else f"{v:,.0f}"
+    texto = texto.replace(",", "_").replace(".", ",").replace("_", ".")
+    if texto in ("-0", ""):
+        texto = "0"
     return f"{texto} {unidad}".strip()
 
 
@@ -367,7 +373,7 @@ class InformePDF(FPDF):
         self.cell(ancho * 0.55, 6, titulo)
         self.set_font("Helvetica", "", 8.5)
         self.set_text_color(*SUAVE)
-        self.cell(ancho * 0.45, 6, f"Último mes: {num(ult, unidad)}  ·  {etiquetas[-1]}: {num(proy, unidad)} ({var})",
+        self.cell(ancho * 0.45, 6, f"Último mes: {num(ult, unidad, 0)}  ·  {etiquetas[-1]}: {num(proy, unidad, 0)} ({var})",
                   align="R", new_x="LMARGIN", new_y="NEXT")
         self.set_text_color(*TEXTO)
         valores = historia + futuro
@@ -403,7 +409,7 @@ class InformePDF(FPDF):
             self.set_draw_color(*((200, 190, 225) if v == 0 else (234, 228, 246)))
             self.line(izq, y, izq + ancho_g, y)
             self.set_xy(x0, y - 1.8)
-            self.cell(12.5, 3.6, num(v), align="R")
+            self.cell(12.5, 3.6, num(v, "", 0), align="R")
             v += paso
         for i, etq in enumerate(etiquetas):
             self.set_xy(px(i) - 9, y0 + alto_g + 1)
@@ -427,7 +433,7 @@ class InformePDF(FPDF):
             self.set_xy(px(i) - 12, py(valores[i]) - 5)
             self.set_font("Helvetica", "B", 7)
             self.set_text_color(*TEXTO)
-            self.cell(24, 3.6, num(valores[i]), align="C")
+            self.cell(24, 3.6, num(valores[i], "", 0), align="C")
         self.set_line_width(0.2)
         self.set_text_color(*TEXTO)
         self.set_y(y0 + alto_g + 7)
@@ -513,7 +519,7 @@ class InformePDF(FPDF):
             self.set_font("Helvetica", "B", 7)
             self.set_text_color(*TEXTO)
             self.set_xy(x0 + i * paso, yb - 4.2)
-            self.cell(paso, 4, num(f["total"]) if f["total"] else "", align="C")
+            self.cell(paso, 4, num(f["total"], "", 0) if f["total"] else "", align="C")
             self.set_font("Helvetica", "", 7)
             self.set_text_color(*SUAVE)
             self.set_xy(x0 + i * paso, y0 + alto_g + 0.8)
@@ -552,7 +558,7 @@ class InformePDF(FPDF):
                 self.set_xy(x0 + i * paso, y0 + alto - 5)
                 self.cell(paso, 4, str(i + 1), align="C")
         self.set_xy(x0, y0 - 1)
-        self.cell(0, 4, f"máx. {num(maximo, 'ml')}/día", align="R")
+        self.cell(0, 4, f"máx. {num(maximo, 'ml', 0)}/día", align="R")
         self.set_text_color(*TEXTO)
         self.set_y(y0 + alto + 1)
 
