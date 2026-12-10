@@ -39,11 +39,32 @@
       </div>
     </div>
     <div class="grilla">
-      <label>Dosis por vez (ml) *<input type="number" name="dosis_ml" id="prep-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" required value="{{ '%g' % reformula.dosis_ml if reformula else '' }}" placeholder="Ej.: 20"></label>
+      <label><span id="prep-dosis-txt">Dosis por vez (ml)</span> *<input type="number" name="dosis_ml" id="prep-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" required value="{{ '%g' % (reformula.dosis_ml - (reformula.dosis_ml2 or 0)) if reformula else '' }}" placeholder="Ej.: 20"></label>
       <div class="d-doble"><label for="prep-cada">Frecuencia *</label>
         <div class="d-cada"><span>cada</span><input type="number" name="frecuencia_horas" id="prep-cada" min="1" max="24" step="1" required value="{{ reformula.frecuencia_horas or 3 if reformula else 3 }}"><span>horas</span></div>
         <div class="d-chips" id="prep-cadas">{% for h in [1, 2, 3, 4, 6, 8] %}<button type="button" class="chip-tipo" data-h="{{ h }}">{{ h }} h</button>{% endfor %}</div></div>
       <label>Cantidad de dosis *<input type="number" name="cantidad_dosis" id="prep-cantidad" min="1" max="48" step="1" required value="8"></label>
+    </div>
+    {% set con_dos = reformula and reformula.tipo_preparacion2 %}
+    <div class="d-segundo">
+      <input type="hidden" name="segundo" id="prep-segundo" value="{{ '1' if con_dos else '' }}">
+      <button type="button" class="secundario" id="prep-seg-btn"{{ ' hidden' if con_dos }}>＋ Agregar un segundo preparado en la misma toma (ej.: leche materna + fórmula)</button>
+      <div class="bloque-fortificacion bloque-segundo" id="bloque-segundo"{{ '' if con_dos else ' hidden' }}>
+        <div class="d-seg-cab"><b>🍼 2º preparado</b><button type="button" class="d-link" id="prep-seg-quitar">Quitar el segundo preparado</button></div>
+        <p class="nota">Se entrega en los mismos horarios que el primero. Elija cuál es y cuántos ml lleva.</p>
+        <div class="tipos-rapidos" role="group" aria-label="Segundo preparado">
+          {% for t in tipos_rapidos %}<button type="button" class="chip-tipo" data-tipo2="{{ t }}">{{ t }}</button>{% endfor %}
+        </div>
+        <input type="hidden" name="tipo_preparacion2" id="prep-tipo2" value="{{ reformula.tipo_preparacion2 if con_dos else 'Leche de fórmula de inicio 1' }}">
+        <div class="grilla">
+          <label>Dosis del 2º preparado (ml) *<input type="number" name="dosis_ml2" id="prep-dosis2" min="0.5" max="500" step="0.5" inputmode="decimal" value="{{ '%g' % reformula.dosis_ml2 if con_dos else '' }}" placeholder="Ej.: 30"></label>
+          <div class="opciones"><span>Se entregan:</span>
+            {% for k, v in [('separado', 'Por separado (2 envases)'), ('mezclado', 'Mezclados en un envase')] %}
+            <label class="opcion"><input type="radio" name="forma_dos" value="{{ k }}" {{ 'checked' if (reformula.forma_dos if con_dos else 'separado') == k or (k == 'separado' and con_dos and not reformula.forma_dos) }}> {{ v }}</label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
     </div>
   </fieldset>
   <fieldset>
@@ -113,14 +134,21 @@
 <div class="d-preps">
 {% for t in tarjetas %}{% set p = t.p %}
   <article class="d-prep" id="prep-{{ p.id }}">
-    <div class="d-fig">{{ figura(p.dosis_ml, 'p' ~ p.id) }}<b>{{ p.dosis_ml | ml }}</b><small>{{ t.envase }}</small></div>
+    {% if t.comp and t.separado %}
+    <div class="d-fig d-fig-dos">{% for tp, m in t.comp %}<div>{{ figura(m, 'p' ~ p.id ~ '-' ~ loop.index) }}<b>{{ m | ml }}</b></div>{% endfor %}<small>2 envases</small></div>
+    {% else %}
+    <div class="d-fig">{{ figura(p.dosis_ml, 'p' ~ p.id) }}<b>{{ p.dosis_ml | ml }}</b><small>{{ t.envase }}{{ ' · mezclados' if t.comp }}</small></div>
+    {% endif %}
     <div>
       <h3>{{ p.bebe_nombre }} {{ p.bebe_apellido }}</h3>
       <span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span>
-      <span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in p.tipo_preparacion | lower else ('etiqueta-formula' if 'rmula' in p.tipo_preparacion | lower else 'd-tipo') }}">{{ p.tipo_preparacion }}</span>
+      {% macro etiqueta_tipo(tp, extra='') %}<span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in tp | lower else ('etiqueta-formula' if 'rmula' in tp | lower else 'd-tipo') }}">{{ extra }}{{ tp }}</span>{% endmacro %}
+      {% if t.comp %}{% for tp, m in t.comp %}{{ etiqueta_tipo(tp ~ ' · ' ~ (m | ml), loop.index ~ '. ') }}{% endfor %}
+      <div class="d-info">Dos preparados en cada toma · <b>{{ t.forma_dos }}</b></div>
+      {% else %}{{ etiqueta_tipo(p.tipo_preparacion) }}{% endif %}
       {% if p.fortificador %}<div class="d-info">Fortificada con <b>{{ p.fortificador }}</b>{% if p.concentracion %} · {{ p.concentracion }}{% endif %}</div>{% endif %}
       {% if p.formula_especial %}<div class="d-info">Fórmula especial: <b>{{ p.formula_especial }}</b>{% if p.especial_concentracion %} · {{ p.especial_concentracion }}{% endif %}{% if p.especial_detalle %} · {{ p.especial_detalle }}{% endif %}</div>{% endif %}
-      <div class="d-datos"><b>{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ (p.dosis_ml * p.cantidad_dosis) | ml }}</b></div>
+      <div class="d-datos"><b>{% if t.comp %}{{ t.comp[0][1] | ml }} + {{ t.comp[1][1] | ml }} = {% endif %}{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ (p.dosis_ml * p.cantidad_dosis) | ml }}</b></div>
       <div class="d-info">Indicó <b>{{ p.indicado_por or 'sin dato' }}</b> · entregada {{ t.entrega.strftime('%H:%M') }}{% if t.entrega.date() != ahora.date() %} ({{ t.entrega.strftime('%d/%m') }}){% endif %} · 1ª dosis {{ t.primera.strftime('%H:%M') }}</div>
       {% if p.observaciones %}<div class="d-info">Obs.: {{ p.observaciones }}</div>{% endif %}
       <div class="d-datos">{{ t.usadas }} de {{ p.cantidad_dosis }} entregadas{% if t.descartadas %} · {{ t.descartadas }} devuelta{{ 's' if t.descartadas > 1 }} o vencida{{ 's' if t.descartadas > 1 }} ({{ t.ml_descartados | ml }}){% endif %}</div>
@@ -221,8 +249,8 @@
     <td data-l="Entrega" class="t"><b>{{ f.hora.strftime('%H:%M') if f.hora }}</b></td>
     {% if con_bebe %}<td data-l="Bebé">{{ f.bebe }}</td>{% endif %}
     <td data-l="Servicio"><span class="etiqueta serv-{{ e.servicio }}">{{ SERVICIOS[e.servicio] }}</span></td>
-    <td data-l="Preparación">{{ e.tipo_preparacion }}</td>
-    <td data-l="Dosis" class="num">{{ e.dosis_ml | ml }}<small>{{ f.envase }}</small></td>
+    <td data-l="Preparación">{% if f.comp %}{% for tp, m in f.comp %}{% if e.sin_entregar == loop.index %}<s>{{ tp }} {{ m | ml }}</s> <span class="d-parcial">no se entregó</span>{% else %}{{ tp }} {{ m | ml }}{% endif %}{{ '<br>' | safe if not loop.last }}{% endfor %}{% else %}{{ e.tipo_preparacion }}{% endif %}</td>
+    <td data-l="Dosis" class="num">{{ f.ml | ml }}<small>{{ f.envase }}</small></td>
     <td data-l="Horario" class="t">{{ f.prog.strftime('%H:%M') }}</td>
     <td data-l="Entregó">{{ quienes(e) if e.usuario_nombre else '—' }}</td>
     <td data-l="Devolución">
@@ -268,6 +296,18 @@
     <p>{{ icono('dada') }}<span>{{ h0.bebe_nombre }} {{ h0.bebe_apellido }}: dosis {{ h0.numero }} entregada a las {{ h0.fecha_hora[11:16] }}</span></p>
     <form method="post" action="{{ url_for('deshacer_entregas') }}" class="en-linea"><input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="ids" value="{{ ids }}"><button type="submit" class="d-link">Deshacer{{ ' todo' if hecho | length > 1 }}</button></form>
   </div>
+  {% for e in hecho if e.tipo_preparacion2 and e.dosis_ml2 and e.forma_dos != 'mezclado' %}
+  <h3>🍼 ¿Qué se entregó{{ ' a ' ~ e.bebe_nombre if hecho | length > 1 }}?</h3>
+  <div class="d-chips">
+    {% for valor, texto in [('', 'Los dos: ' ~ e.tipo_preparacion ~ ' y ' ~ e.tipo_preparacion2), ('2', 'Solo ' ~ e.tipo_preparacion), ('1', 'Solo ' ~ e.tipo_preparacion2)] %}
+    {% set elegido = (e.sin_entregar or '') | string == valor %}
+    <form method="post" action="{{ url_for('preparados_entregados', ent_id=e.id) }}" class="en-linea">
+      <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="hecho" value="{{ ids }}"><input type="hidden" name="sin_entregar" value="{{ valor }}">
+      <button type="submit" class="d-ag{{ ' on' if elegido }}" aria-pressed="{{ 'true' if elegido else 'false' }}">{{ '✓ ' if elegido }}{{ texto }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endfor %}
   {% if hecho | length > 1 %}<p class="d-hoja-tambien">También entregadas: {% for e in hecho[1:] %}{{ e.bebe_nombre }} {{ e.bebe_apellido }} (dosis {{ e.numero }}){{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
   <h3>👥 Preparación y entrega conjunta</h3>
   <p class="nota">Tocá quién preparó y entregó con vos. Queda elegido para las próximas dosis y cuenta para cada uno en Estadísticas.</p>
@@ -288,7 +328,7 @@
     <p class="nota">Ya vienen marcados: destildá los que no se entregan ahora.</p>
     <ul class="d-coinc">{% for t, x in coincidentes %}
       <li><label><input type="checkbox" name="toma" value="{{ t.p.id }}-{{ x.numero }}" checked>{{ figura(t.p.dosis_ml, 'c' ~ t.p.id ~ '-' ~ x.numero) }}
-        <span>{{ t.p.bebe_nombre }} {{ t.p.bebe_apellido }}<small>{{ t.p.dosis_ml | ml }} · {{ t.p.tipo_preparacion }} · {{ SERVICIOS[t.p.servicio] }}</small></span>
+        <span>{{ t.p.bebe_nombre }} {{ t.p.bebe_apellido }}<small>{{ t.p.dosis_ml | ml }} · {{ tipo_texto(t.p) }} · {{ SERVICIOS[t.p.servicio] }}</small></span>
         <span class="hh">{{ x.prog.strftime('%H:%M') }}</span></label></li>
     {% endfor %}</ul>
     <div class="acciones"><button type="submit">Entregar también</button>
@@ -318,19 +358,21 @@
     var bloqueEsp = $('#bloque-especial'), especial = $('#prep-especial');
     var dosis = $('#prep-dosis'), cada = $('#prep-cada'), cant = $('#prep-cantidad'), primera = $('#prep-primera'), hora = $('#prep-hora');
     var vista = $('#prep-vista'), total = $('#prep-total');
+    var segundo = $('#prep-segundo'), bloqueSeg = $('#bloque-segundo'), tipo2 = $('#prep-tipo2'), dosis2 = $('#prep-dosis2');
     var tocadaPrimera = false;
     function pad(n) { return String(n).padStart(2, '0'); }
     function aMin(t) { var p = (t || '0:0').split(':'); return +p[0] * 60 + +p[1]; }
     function aHora(m) { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
     function tipoActual() { return otro.value.trim() || tipo.value; }
-    function figura(ml) {
+    function figura(ml, id) {
+      id = 'clip-vista' + (id || '');
       if (ml > JERINGA_HASTA) {
         var cap = ml <= 60 ? 60 : ml <= 120 ? 120 : ml <= 150 ? 150 : 250, h = Math.max(4, Math.min(1, ml / cap) * 94), y = 148 - h;
         return '<svg viewBox="0 0 80 160" aria-hidden="true"><ellipse cx="40" cy="155" rx="28" ry="4" fill="#6a52b0" opacity=".12"/>' +
           '<path d="M33 30 C33 18 35 8 40 4 C45 8 47 18 47 30 Z" fill="#f7c9a0" stroke="#d99d6c" stroke-width="1.5"/>' +
-          '<rect x="17" y="28" width="46" height="16" rx="5" fill="#a48fdc"/><clipPath id="clip-vista"><rect x="16" y="44" width="48" height="108" rx="13"/></clipPath>' +
+          '<rect x="17" y="28" width="46" height="16" rx="5" fill="#a48fdc"/><clipPath id="' + id + '"><rect x="16" y="44" width="48" height="108" rx="13"/></clipPath>' +
           '<rect x="16" y="44" width="48" height="108" rx="13" fill="#fbfaff" stroke="#b9acdf" stroke-width="2"/>' +
-          '<g clip-path="url(#clip-vista)"><rect x="16" y="' + y + '" width="48" height="' + (h + 6) + '" fill="#fff3cf"/><rect x="16" y="' + y + '" width="48" height="3" fill="#f1d98a"/></g>' +
+          '<g clip-path="url(#' + id + ')"><rect x="16" y="' + y + '" width="48" height="' + (h + 6) + '" fill="#fff3cf"/><rect x="16" y="' + y + '" width="48" height="3" fill="#f1d98a"/></g>' +
           '<text x="35" y="' + (148 - 94 + 3.5) + '" font-size="9" fill="#8a7fb0" font-weight="700">' + cap + '</text></svg>';
       }
       var c = ml <= 1 ? 1 : ml <= 3 ? 3 : ml <= 5 ? 5 : ml <= 10 ? 10 : 20, hj = Math.max(3, Math.min(1, ml / c) * 92), top = 140 - hj;
@@ -347,15 +389,25 @@
       document.querySelectorAll('.tipos-rapidos .chip-tipo').forEach(function (b) { b.classList.toggle('elegido', !otro.value.trim() && b.dataset.tipo === tipo.value); });
       otro.classList.toggle('elegido', !!otro.value.trim());
       document.querySelectorAll('#prep-cadas [data-h]').forEach(function (b) { b.classList.toggle('elegido', b.dataset.h === cada.value); });
-      var d = parseFloat(dosis.value), c = parseInt(cada.value, 10), n = parseInt(cant.value, 10);
-      total.textContent = d > 0 && n > 0 ? 'Total: ' + (Math.round(d * n * 10) / 10) + ' ml' : '';
+      var dos = !!segundo.value, mez = (document.querySelector('[name=forma_dos]:checked') || {}).value === 'mezclado';
+      bloqueSeg.hidden = !dos; $('#prep-seg-btn').hidden = dos; dosis2.required = dos;
+      $('#prep-dosis-txt').textContent = dos ? 'Dosis del 1er preparado (ml)' : 'Dosis por vez (ml)';
+      document.querySelectorAll('[data-tipo2]').forEach(function (b) { var igual = b.dataset.tipo2 === tipoActual();
+        b.disabled = igual; b.title = igual ? 'Es el mismo que el primero' : ''; b.classList.toggle('elegido', b.dataset.tipo2 === tipo2.value); });
+      var d1 = parseFloat(dosis.value), d2 = dos ? parseFloat(dosis2.value) || 0 : 0, d = d1 + d2, c = parseInt(cada.value, 10), n = parseInt(cant.value, 10);
+      var r = function (x) { return Math.round(x * 10) / 10; };
+      total.textContent = d1 > 0 && n > 0 ? 'Total: ' + r(d * n) + ' ml' + (dos && d2 ? ' (' + r(d1 * n) + ' + ' + r(d2 * n) + ' ml)' : '') : '';
       if (!(d > 0 && c > 0 && n > 0 && primera.value)) { vista.innerHTML = '<p class="nota">Complete dosis, frecuencia y hora para ver la vista previa.</p>'; return; }
       var ini = aMin(primera.value), ent = aMin(hora.value || primera.value);
       if (ini < ent) ini += 1440;
       var horas = [], fuera = [];
       for (var i = 0; i < n; i++) { var m = ini + i * c * 60; horas.push(aHora(m)); if (m >= ent + 1440) fuera.push(i + 1); }
-      vista.innerHTML = figura(d) + '<div class="d-ml">' + (Math.round(d * 10) / 10) + ' ml</div>' +
-        '<div><b>' + (d > JERINGA_HASTA ? 'Mamadera' : 'Jeringa') + '</b> · ' + (d > JERINGA_HASTA ? 'más de 20 ml' : 'hasta 20 ml') + '</div>' +
+      var env = function (x) { return x > JERINGA_HASTA ? 'mamadera' : 'jeringa'; };
+      vista.innerHTML = (dos && d2 ? (mez ? figura(d) : '<div class="d-prev-dos">' + figura(d1, 1) + figura(d2, 2) + '</div>') +
+          '<div class="d-ml">' + r(d1) + ' + ' + r(d2) + ' ml</div><div>1. ' + tipoActual() + '<br>2. ' + tipo2.value + '</div>' +
+          '<div><b>' + (mez ? 'Mezclados: ' + env(d) + ' de ' + r(d) + ' ml' : 'Dos envases: ' + (env(d1) === env(d2) ? '2 ' + env(d1) + 's' : env(d1) + ' y ' + env(d2))) + '</b></div>'
+        : figura(d) + '<div class="d-ml">' + r(d) + ' ml</div>' +
+        '<div><b>' + (d > JERINGA_HASTA ? 'Mamadera' : 'Jeringa') + '</b> · ' + (d > JERINGA_HASTA ? 'más de 20 ml' : 'hasta 20 ml') + '</div>') +
         '<div class="nota">Dosis a las ' + horas.join(', ') + '</div>' +
         '<div class="nota">Vence a las ' + aHora(ent) + ' del día siguiente (24 h de entregada)</div>' +
         (fuera.length ? '<div class="d-alerta">' + (fuera.length > 1 ? 'Las dosis ' + fuera.join(', ') + ' caen' : 'La dosis ' + fuera[0] + ' cae') + ' después del vencimiento: conviene preparar de nuevo.</div>' : '');
@@ -366,7 +418,12 @@
     primera.addEventListener('input', function () { tocadaPrimera = true; pintar(); });
     hora.addEventListener('input', function () { if (!tocadaPrimera) primera.value = hora.value; pintar(); });
     $('#prep-ya').addEventListener('click', function () { var d = new Date(); primera.value = pad(d.getHours()) + ':' + pad(d.getMinutes()); tocadaPrimera = true; pintar(); });
-    [otro, dosis, cant].forEach(function (x) { x.addEventListener('input', pintar); });
+    [otro, dosis, cant, dosis2].forEach(function (x) { x.addEventListener('input', pintar); });
+    document.querySelectorAll('[data-tipo2]').forEach(function (b) { b.addEventListener('click', function () { tipo2.value = b.dataset.tipo2; pintar(); }); });
+    document.querySelectorAll('[name=forma_dos]').forEach(function (x) { x.addEventListener('change', pintar); });
+    $('#prep-seg-btn').addEventListener('click', function () { segundo.value = '1';
+      if (tipo2.value === tipoActual()) tipo2.value = {{ tipos_rapidos[0] | tojson }}; pintar(); dosis2.focus(); });
+    $('#prep-seg-quitar').addEventListener('click', function () { segundo.value = ''; pintar(); });
     {% if reformula and reformula.tipo_preparacion not in tipos_rapidos %}otro.value = {{ reformula.tipo_preparacion | tojson }};{% endif %}
     pintar();
   })();

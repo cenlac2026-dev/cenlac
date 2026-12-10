@@ -188,6 +188,10 @@ ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS alta_usuario_id BIGINT REFERE
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS formula_especial TEXT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS especial_concentracion TEXT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS especial_detalle TEXT;
+-- Actualización 10/12: dos preparados en la misma toma (dosis_ml es el total; dosis_ml2 los ml del 2º).
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS tipo_preparacion2 TEXT;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS dosis_ml2 DOUBLE PRECISION;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS forma_dos TEXT;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'preparaciones_servicio_check'
@@ -211,6 +215,8 @@ CREATE TABLE IF NOT EXISTS entregas_dosis (
 -- Actualización 9/12: dosis entregadas por 2 o 3 agentes (cuentan para cada uno).
 ALTER TABLE entregas_dosis ADD COLUMN IF NOT EXISTS agente2_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL;
 ALTER TABLE entregas_dosis ADD COLUMN IF NOT EXISTS agente3_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL;
+-- Actualización 10/12: con dos preparados, cuál no se entregó (1 o 2) cuando se dio uno solo.
+ALTER TABLE entregas_dosis ADD COLUMN IF NOT EXISTS sin_entregar INTEGER;
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_prep ON entregas_dosis (preparacion_id, numero);
 CREATE INDEX IF NOT EXISTS idx_entregas_dosis_fecha ON entregas_dosis (fecha_hora);
 CREATE INDEX IF NOT EXISTS idx_novedades_usuario ON novedades (usuario_id);

@@ -19,6 +19,42 @@ MOTIVOS = ["Bebé en ayuno", "Bebé dormido o sin hambre", "Bebé no la tomó co
            "Intolerancia (vómitos o residuo)", "Cambio de indicación", "Alta o traslado", "Otro"]
 FMT = "%Y-%m-%d %H:%M"
 
+# Dos preparados en la misma toma (pedido 10/12): dosis_ml es el total por toma, dosis_ml2 los ml del 2º preparado
+# (tipo_preparacion2) y forma_dos dice si van por separado (2 envases) o mezclados. En cada entrega, sin_entregar
+# (1 o 2) marca el preparado que no se entregó, cuando se dio uno solo.
+FORMAS_DOS = {"separado": "por separado, en dos envases", "mezclado": "mezclados en un mismo envase"}
+TIPO_SQL = "(tipo_preparacion || COALESCE(' + ' || tipo_preparacion2, ''))"
+ML_ENTREGADO_SQL = ("(p.dosis_ml - CASE e.sin_entregar WHEN 1 THEN p.dosis_ml - COALESCE(p.dosis_ml2, 0) "
+                    "WHEN 2 THEN COALESCE(p.dosis_ml2, 0) ELSE 0 END)")
+
+
+def _col(fila, clave):
+    try:
+        return fila[clave]
+    except (KeyError, IndexError):
+        return None
+
+
+def componentes(p):
+    """[(tipo, ml), (tipo, ml)] si la indicación lleva dos preparados; [] si lleva uno."""
+    tipo2, ml2 = _col(p, "tipo_preparacion2"), _col(p, "dosis_ml2")
+    if not tipo2 or not ml2:
+        return []
+    return [(p["tipo_preparacion"], round(p["dosis_ml"] - ml2, 3)), (tipo2, ml2)]
+
+
+def tipo_texto(p):
+    tipo2 = _col(p, "tipo_preparacion2")
+    return f"{p['tipo_preparacion']} + {tipo2}" if tipo2 else p["tipo_preparacion"]
+
+
+def ml_entregado(e):
+    """ml que salieron en una entrega: el total, o solo el preparado que se dio si faltó el otro."""
+    comp, falta = componentes(e), _col(e, "sin_entregar")
+    if comp and falta in (1, 2):
+        return e["dosis_ml"] - comp[int(falta) - 1][1]
+    return e["dosis_ml"]
+
 
 def a_fecha_hora(texto):
     try:
@@ -131,6 +167,8 @@ def armar_tarjeta(p, eventos, ahora):
         "falta": duracion(falta), "usadas": usadas, "descartadas": len(descartadas),
         "ml_descartados": sum((t["evento"]["ml"] or p["dosis_ml"]) for t in descartadas),
         "sin_usar": len(sin_usar), "envase": envase(p["dosis_ml"]), "capacidad": capacidad(p["dosis_ml"]),
+        "comp": componentes(p), "forma_dos": FORMAS_DOS.get(_col(p, "forma_dos") or "separado"),
+        "separado": (_col(p, "forma_dos") or "separado") == "separado",
         "vence_dia": dia_relativo(vence.date(), ahora.date()),
     }
 
@@ -154,6 +192,7 @@ def estado_actual(db, prep_id, numero):
 def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
     """Entregas entre dos fechas (incluidas), con los datos de la preparación, de la más nueva a la más vieja."""
     sql = ("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.servicio, p.tipo_preparacion, p.dosis_ml, "
+           "p.tipo_preparacion2, p.dosis_ml2, p.forma_dos, "
            "p.fecha, p.hora_entrega, p.hora_primera_dosis, p.frecuencia, p.frecuencia_horas, " + NOMBRES_AGENTES + " "
            "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id " + JOIN_AGENTES + " "
            "WHERE e.estado != 'vencida' AND e.fecha_hora >= ? AND e.fecha_hora < ?")
@@ -172,8 +211,10 @@ def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
     for f in filas:
         hora = a_fecha_hora(f["fecha_hora"])
         prog = momento_primera(f) + timedelta(hours=frecuencia_horas(f) * (f["numero"] - 1))
+        comp = componentes(f)
         salida.append({"e": f, "hora": hora, "prog": prog, "bebe": f"{f['bebe_nombre']} {f['bebe_apellido']}".strip(),
-                       "envase": envase(f["dosis_ml"])})
+                       "envase": ("1 envase" if f["sin_entregar"] else "2 envases") if comp and (f["forma_dos"] or "separado") == "separado"
+                       else envase(f["dosis_ml"]), "comp": comp, "ml": ml_entregado(f), "tipo": tipo_texto(f)})
     return salida
 
 
@@ -187,8 +228,8 @@ def agrupar_por_paciente(filas):
         dev = [f for f in g if f["e"]["estado"] == "devuelta"]
         salida.append({
             "nombre": nombre, "filas": g, "servicio": g[0]["e"]["servicio"],
-            "tipos": sorted({f["e"]["tipo_preparacion"] for f in g}),
-            "ml": sum(f["e"]["dosis_ml"] for f in g), "devueltas": len(dev),
-            "ml_devueltos": sum((f["e"]["ml"] or f["e"]["dosis_ml"]) for f in dev),
+            "tipos": sorted({f["tipo"] for f in g}),
+            "ml": sum(f["ml"] for f in g), "devueltas": len(dev),
+            "ml_devueltos": sum((f["e"]["ml"] or f["ml"]) for f in dev),
         })
     return salida

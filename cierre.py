@@ -5,6 +5,8 @@ from datetime import date, datetime
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
+from dosis import TIPO_SQL
+
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
 
@@ -208,8 +210,8 @@ def datos_cierre(db, anio, mes, tipos_leche, servicios, actividades):
             "SELECT fecha_registro, apellido || ', ' || nombre, barrio, localidad, situacion, tipo_internacion "
             "FROM madres WHERE substr(fecha_registro, 1, 7) = ? ORDER BY fecha_registro", (clave,)).fetchall(),
         "prep_tipo": db.execute(
-            "SELECT MIN(tipo_preparacion), COUNT(*), SUM(cantidad_dosis), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
-            "WHERE substr(fecha, 1, 7) = ? GROUP BY lower(tipo_preparacion) ORDER BY 4 DESC", (clave,)).fetchall(),
+            "SELECT MIN(" + TIPO_SQL + "), COUNT(*), SUM(cantidad_dosis), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
+            "WHERE substr(fecha, 1, 7) = ? GROUP BY lower(" + TIPO_SQL + ") ORDER BY 4 DESC", (clave,)).fetchall(),
         "prep_servicio": [(servicios.get(k, k), n, ml) for k, n, ml in db.execute(
             "SELECT servicio, COUNT(*), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
             "WHERE substr(fecha, 1, 7) = ? GROUP BY servicio", (clave,)).fetchall()],

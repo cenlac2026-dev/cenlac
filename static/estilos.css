@@ -747,3 +747,21 @@ button.ed-serie.on i { opacity: 1; }
 .ed-pbar i { display: block; height: 100%; background: #2a73b8; }
 .bloque-especial { background: #eef6fc; border-color: #8fc3e6; margin-top: 10px; }
 .bloque-especial .nota { color: var(--celeste-oscuro); }
+
+/* Dos preparados en la misma toma (ej.: leche materna + leche de fórmula) */
+.d-segundo { margin-top: 14px; }
+.bloque-segundo { background: #fff5ec; border-color: #e8b98f; }
+.bloque-segundo .nota { color: #8a4b14; }
+.d-seg-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.d-seg-cab b { font-family: var(--titulos); font-size: 1.05rem; color: #8a4b14; }
+.bloque-segundo .chip-tipo[disabled] { opacity: .4; cursor: not-allowed; }
+.d-fig-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; justify-items: center; }
+.d-fig-dos > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.d-fig-dos svg { height: 104px; }
+.d-fig-dos b { font-size: 1.05rem; }
+.d-fig-dos small { grid-column: 1 / -1; }
+.d-prep:has(.d-fig-dos) { grid-template-columns: 128px minmax(0, 1fr); }
+.d-prev-dos { display: flex; gap: 6px; align-items: flex-end; justify-content: center; }
+.d-prev-dos svg { height: 150px; }
+.d-parcial { font-size: .8rem; color: #8a4b14; font-weight: 700; }
+@media (max-width: 700px) { .d-prep:has(.d-fig-dos) { grid-template-columns: 112px minmax(0, 1fr); } .d-fig-dos svg { height: 88px; } }
