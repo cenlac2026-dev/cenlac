@@ -184,6 +184,10 @@ ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS frecuencia_horas INTEGER;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS reemplazada_por BIGINT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS alta_fecha_hora TEXT;
 ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS alta_usuario_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL;
+-- Actualización 10/12: leche de fórmula especial (cuál es, concentración o dilución y motivo).
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS formula_especial TEXT;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS especial_concentracion TEXT;
+ALTER TABLE preparaciones ADD COLUMN IF NOT EXISTS especial_detalle TEXT;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'preparaciones_servicio_check'

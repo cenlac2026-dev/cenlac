@@ -167,8 +167,9 @@ def generar(db, semilla=7):
         # Preparaciones entregadas a bebés internados
         for _ in range(round(30 * crecimiento * dias / 30 + rnd.uniform(-4, 4))):
             dia = primero + timedelta(days=rnd.randrange(dias))
-            tipo = rnd.choice(["Leche humana pasteurizada"] * 3 + ["Leche humana fortificada", "Calostroterapia"])
-            dosis = 0.5 if tipo == "Calostroterapia" else rnd.choice([10, 15, 20, 25, 30])
+            tipo = rnd.choice(["Leche humana pasteurizada"] * 3 + ["Leche humana fortificada", "Leche humana", "Calostro",
+                                                                   "Leche de transición", "Leche madura"])
+            dosis = rnd.choice([1, 2, 3]) if tipo == "Calostro" else rnd.choice([10, 15, 20, 25, 30])
             frecuencia, cantidad = rnd.choice([("Cada 3 horas", 8), ("Cada 2 horas", 12), ("Cada 4 horas", 6)])
             db.execute(
                 "INSERT INTO preparaciones (fecha, hora_entrega, tipo_preparacion, dosis_ml, frecuencia, cantidad_dosis, "
@@ -192,8 +193,16 @@ def generar(db, semilla=7):
     completar_fortificadas(db)
     completar_salidas(db)
     # Algunas preparaciones de leche de fórmula (cuando no alcanza la leche humana)
-    db.execute("UPDATE preparaciones SET tipo_preparacion = 'Leche de fórmula' WHERE observaciones = ? "
-               "AND tipo_preparacion = 'Leche humana pasteurizada' AND id % 9 = 0", (MARCA,))
+    formulas = ["Leche de fórmula de inicio 1", "Leche de fórmula de continuación 2", "Leche de fórmula para prematuros",
+                "Leche de fórmula Kass 1000", "Leche de fórmula especial"]
+    for (prep_id,) in db.execute("SELECT id FROM preparaciones WHERE observaciones = ? AND tipo_preparacion = 'Leche humana pasteurizada' "
+                                 "AND id % 7 = 0", (MARCA,)).fetchall():
+        tipo = formulas[(prep_id // 7) % len(formulas)]
+        db.execute("UPDATE preparaciones SET tipo_preparacion = ?, dosis_ml = ? WHERE id = ?", (tipo, 30 + 15 * (prep_id % 4), prep_id))
+        if tipo.endswith("especial"):
+            db.execute("UPDATE preparaciones SET formula_especial = ?, especial_concentracion = ?, especial_detalle = ? WHERE id = ?",
+                       *[(("Sin lactosa", "1 medida cada 30 ml", "Intolerancia a la lactosa"),
+                          ("Hidrolizado extenso de proteínas", "1 medida cada 30 ml", "Alergia a la proteína de la leche de vaca"))[prep_id % 2] + (prep_id,)])
     completar_usuarios(db)
     completar_entregas_dosis(db)
     db.commit()
