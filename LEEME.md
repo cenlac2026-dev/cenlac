@@ -91,6 +91,9 @@ En "Cierre mensual" se elige el mes y se descarga el informe en PDF (resumen con
 ## Resguardo mensual en Excel
 Con el botón "📗 Resguardo en Excel" (en Cierre mensual) o la tarjeta "Resguardo mensual en Excel" (arriba de Estadísticas) se descarga `Resguardo <Mes> <Año>.xlsx` con todos los datos del mes, una hoja por tipo: Resumen, Gráficos (los gráficos del Cierre y de Estadísticas como gráficos de Excel, con su tabla de datos), Madres (listado completo, con padre, riesgo, consentimiento y alta), Bebés, Extracciones, Preparaciones (también eliminadas y reemplazadas, marcadas), Entregas de dosis, Otras actividades, Controles de bebés, Altas, Actividad por agente, Movimientos (quién hizo qué, últimos 60 días) y Usuarios (sin contraseñas). Lo descarga solo el Administrador. Usa `openpyxl` (en `requirements.txt`); el código está en `resguardo.py`.
 
+## Copia completa diaria en una PC del centro
+En Estadísticas, el Administrador descarga "💾 Copia completa": un .zip con el programa entero y toda la base en un archivo SQLite (`cenlac/registro.db`, todas las tablas y filas, usuarios y contraseñas incluidos). Además, una PC del centro la baja sola todos los días con una tarea programada de Windows: ver `copia-diaria/COMO-FUNCIONA.txt` (se instala con `copia-diaria/INSTALAR-COPIA-DIARIA.bat`). Esa PC se identifica con la variable `CLAVE_COPIA` de Render (24 caracteres o más, la genera el instalador) y pide `/copia/completa` y `/copia/consentimiento/<archivo>`. Si Supabase fallara, `ABRIR-ULTIMA-COPIA.bat` abre la copia en esa PC, y `supabase/migrar_a_supabase.py --reemplazar` la vuelve a subir. Código en `copia.py`; solo lee la base, no modifica nada.
+
 **Actividades por agente:** desde esta versión cada madre registrada, extracción o estímulo, preparación, otra actividad y control de bebé queda firmado con el usuario que lo cargó. El cierre (en pantalla y en el PDF) muestra un gráfico de barras con el porcentaje del total de registros del mes que cargó cada usuario, separado por tipo de tarea con colores, y una tabla con las cantidades. Los registros cargados antes de esta versión aparecen como "Sin usuario (registros anteriores)".
 
 ## Datos de simulación
@@ -106,4 +109,5 @@ Los bebés simulados de madres internadas incluyen controles diarios de peso (y 
 - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET`, `EN_INTERNET`: ver PUBLICAR-EN-INTERNET.md.
 - `SECRET_KEY`: clave de la aplicación. Si no se indica, se genera una al azar y se guarda en `clave-secreta.txt` junto a la base.
 - `PORT`: puerto (por defecto 5000).
+- `CLAVE_COPIA`: clave de la PC que baja la copia completa diaria (ver copia-diaria/COMO-FUNCIONA.txt).
 - `REGISTRO_CONSENTIMIENTOS`: carpeta donde se guardan los consentimientos (por defecto, `consentimientos` junto a la base).

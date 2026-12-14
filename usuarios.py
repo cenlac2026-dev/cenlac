@@ -58,7 +58,8 @@ PERMISO_PANTALLA = {
     "usuarios.guardar": "usuarios",
     "usuarios.cambiar": "usuarios",
 }
-LIBRES = {"static", "favicon", "service_worker", "usuarios.ingresar", "usuarios.configurar", "usuarios.salir"}
+# copia_completa y copia_consentimiento controlan el acceso ellas mismas (clave de la PC de copias o Administrador).
+LIBRES = {"copia_completa", "copia_consentimiento", "static", "favicon", "service_worker", "usuarios.ingresar", "usuarios.configurar", "usuarios.salir"}
 DURACION_SESION = timedelta(hours=12)
 
 ESQUEMA = """

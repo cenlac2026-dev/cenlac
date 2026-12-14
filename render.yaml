@@ -15,6 +15,9 @@ services:
         sync: false
       - key: CODIGO_ALTA
         sync: false
+      # Clave de la PC que baja la copia completa todos los días (la genera copia-diaria/INSTALAR-COPIA-DIARIA.bat).
+      - key: CLAVE_COPIA
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: TZ

@@ -1,0 +1,42 @@
+﻿CENLAC - COPIA DIARIA EN UNA PC DEL CENTRO
+==========================================
+
+QUÉ HACE
+Todos los días, a la hora elegida, esta PC baja de CENLAC una copia completa: el programa
+y TODOS los datos (madres, bebés, extracciones, preparaciones, entregas, actividades,
+usuarios y contraseñas). Si la PC está apagada a esa hora, la baja apenas se prende.
+Se guarda en Documentos\CENLAC-copias, un archivo por día: cenlac-copia-AAAA-MM-DD.zip.
+Se guardan las copias de los últimos 60 días, y la del día 1 de cada mes para siempre.
+Los consentimientos firmados se guardan aparte, en la carpeta "consentimientos".
+Cada copia queda anotada en registro-copias.txt. Si un día no se puede bajar, aparece un aviso.
+
+INSTALARLA (una sola vez, en la PC elegida)
+1. Entrar a CENLAC como Administrador > Estadísticas > "Copia completa" y descomprimir el .zip.
+2. Dentro, abrir la carpeta cenlac\copia-diaria y hacer doble clic en INSTALAR-COPIA-DIARIA.bat.
+3. Responder lo que pregunta: la dirección de CENLAC y la hora. El instalador crea una clave
+   para esta PC, la deja copiada y abre Render: pegarla en Environment como CLAVE_COPIA.
+   Esa clave va SOLO en Render: nunca por chat ni por correo.
+4. Al final baja una copia de prueba. Para cambiar la hora, volver a correr el instalador.
+Para poder ABRIR una copia hace falta Python 3 en esta PC (https://www.python.org/downloads/,
+marcar "Add python.exe to PATH"). Conviene instalarlo ya, para no hacerlo en un apuro.
+
+SI CENLAC EN INTERNET DEJA DE FUNCIONAR (o se borró algo)
+1. En Documentos\CENLAC-copias, doble clic en ABRIR-ULTIMA-COPIA.bat.
+2. Elegir la copia (Enter = la más nueva). Se abre CENLAC en esta PC, con los mismos usuarios
+   y contraseñas, tal como estaba el día de la copia.
+3. Desde otras PC o celulares de la misma red se entra con la dirección que muestra la ventana
+   negra (http://<número de esta PC>:5000).
+IMPORTANTE: lo que se cargue en esa copia queda solo en esta PC. Cuando Supabase vuelva,
+hay que subirlo de nuevo (ver abajo) o anotarlo para cargarlo después.
+
+VOLVER A SUBIR UNA COPIA A SUPABASE (por ejemplo, a un proyecto nuevo)
+Esto reemplaza los datos de Supabase por los de la copia: conviene hacerlo con ayuda.
+En la carpeta de la copia abierta (Documentos\CENLAC-copias\abierta\<fecha>\cenlac),
+abrir una ventana de comandos y escribir:
+    set DATABASE_URL=postgresql://...   (la conexión de Supabase, la misma de Render)
+    python supabase\migrar_a_supabase.py --reemplazar
+Después, en Render, verificar que DATABASE_URL apunte a esa base.
+
+CUIDADO
+Las copias tienen datos personales y de salud. La PC debe tener usuario con contraseña,
+y las copias no se comparten ni se suben a ningún otro lado.
