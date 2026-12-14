@@ -24,6 +24,7 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference
 from openpyxl.chart.label import DataLabelList
 from openpyxl.chart.series import DataPoint
+from openpyxl.worksheet.pagebreak import Break
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -318,6 +319,9 @@ def _rgb(color):
     return "%02X%02X%02X" % color if isinstance(color, tuple) else color.lstrip("#").upper()
 
 
+# Si se indica, cada página impresa empieza en un bloque nuevo y lleva hasta esta cantidad de filas
+# (None: sin cortes manuales; Excel reparte las páginas solo).
+FILAS_POR_PAGINA = None
 PALETA = ["715AB8", "8FC3E6", "E6B93C", "6CBF8F", "F29BB5", "E88E5C", "8AA4CF", "B9A7E0", "CFC8DE"]
 
 
@@ -325,12 +329,19 @@ class _Graficos:
     """Hoja de gráficos: cada bloque es un título, una tabla de datos (columnas A–E) y el gráfico a la derecha."""
 
     def __init__(self, hoja):
-        self.hoja, self.fila, self.cantidad = hoja, 4, 0
+        self.hoja, self.fila, self.cantidad, self.inicio_pagina = hoja, 4, 0, 1
         for col, ancho in (("A", 30), ("B", 14), ("C", 14), ("D", 14), ("E", 14), ("F", 14), ("G", 14)):
             hoja.column_dimensions[col].width = ancho
 
     def bloque(self, titulo, encabezados, filas, grafico, nota=None, alto=16, ancho=18, formato=ML):
-        h, inicio = self.hoja, self.fila
+        h = self.hoja
+        # Al imprimir, un gráfico no queda cortado entre dos páginas: si el bloque no entra, empieza página nueva.
+        largo = max(len(filas) + 3, alto) + 1
+        if (FILAS_POR_PAGINA is not None and self.fila + largo - self.inicio_pagina > FILAS_POR_PAGINA
+                and self.fila > self.inicio_pagina + 3):
+            h.row_breaks.append(Break(id=self.fila - 2))
+            self.fila = self.inicio_pagina = self.fila - 1
+        inicio = self.fila
         h.cell(row=inicio, column=1, value=titulo).font = Font(bold=True, size=13, color=LAVANDA)
         if nota:
             h.cell(row=inicio + 1, column=1, value=nota).font = Font(italic=True, color="555555")
