@@ -10,6 +10,9 @@ una hoja por tipo de dato, con encabezados en español:
 - Actividad por agente: cuántos registros cargó cada usuario en el mes, por tarea.
 - Movimientos: quién hizo qué y cuándo (lo que la app guarda de los últimos 60 días).
 - Usuarios: el equipo (sin contraseñas).
+- Gráficos: los gráficos estadísticos del mes (los mismos del Cierre mensual y de Estadísticas), como gráficos
+  de Excel con su tabla de datos al lado: leche por día y por tipo, madres donantes y de solo extracción,
+  proyección, preparaciones, dosis, otras actividades, actividad por agente y comparación con el mes anterior.
 
 Las preparaciones eliminadas también figuran, marcadas como eliminadas, igual que las reemplazadas por una
 indicación nueva. Contiene datos personales y de salud: guardarlo en un lugar seguro y no compartirlo.
@@ -18,6 +21,9 @@ from datetime import datetime
 from io import BytesIO
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, LineChart, PieChart, Reference
+from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.series import DataPoint
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -276,6 +282,11 @@ def generar_excel(db, anio, mes, tipos_leche, servicios, actividades, generado_p
     ], usuarios)
     conteos.append(("Usuarios", n, "Equipo que usa la app."))
 
+    # Gráficos, en la segunda hoja (después del Resumen) para verlos primero.
+    n = hoja_graficos(libro, db, anio, mes, tipos_leche, servicios, actividades)
+    libro.move_sheet("Gráficos", offset=-(len(libro.sheetnames) - 2))
+    conteos.insert(0, ("Gráficos", n, "Gráficos estadísticos del mes (como en Cierre y Estadísticas), con sus tablas de datos."))
+
     # Hoja de resumen.
     resumen.append([f"Resguardo {titulo_mes} · CENLAC · Centro de Lactancia N° 10"])
     resumen["A1"].font = Font(bold=True, size=15, color=LAVANDA)
@@ -301,3 +312,196 @@ def generar_excel(db, anio, mes, tipos_leche, servicios, actividades, generado_p
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()
+
+
+def _rgb(color):
+    return "%02X%02X%02X" % color if isinstance(color, tuple) else color.lstrip("#").upper()
+
+
+PALETA = ["715AB8", "8FC3E6", "E6B93C", "6CBF8F", "F29BB5", "E88E5C", "8AA4CF", "B9A7E0", "CFC8DE"]
+
+
+class _Graficos:
+    """Hoja de gráficos: cada bloque es un título, una tabla de datos (columnas A–E) y el gráfico a la derecha."""
+
+    def __init__(self, hoja):
+        self.hoja, self.fila, self.cantidad = hoja, 4, 0
+        for col, ancho in (("A", 30), ("B", 14), ("C", 14), ("D", 14), ("E", 14), ("F", 14), ("G", 14)):
+            hoja.column_dimensions[col].width = ancho
+
+    def bloque(self, titulo, encabezados, filas, grafico, nota=None, alto=16, ancho=18, formato=ML):
+        h, inicio = self.hoja, self.fila
+        h.cell(row=inicio, column=1, value=titulo).font = Font(bold=True, size=13, color=LAVANDA)
+        if nota:
+            h.cell(row=inicio + 1, column=1, value=nota).font = Font(italic=True, color="555555")
+        cab = inicio + 2
+        for i, e in enumerate(encabezados, start=1):
+            c = h.cell(row=cab, column=i, value=e)
+            c.fill, c.font = FONDO_ENCABEZADO, LETRA_ENCABEZADO
+            c.alignment = Alignment(wrap_text=True)
+        for j, fila in enumerate(filas, start=1):
+            for i, v in enumerate(fila, start=1):
+                c = h.cell(row=cab + j, column=i, value=v)
+                if i > 1 and isinstance(v, (int, float)):
+                    c.number_format = formato
+        ultima = cab + len(filas)
+        if filas:
+            g = grafico(h, cab, ultima, len(encabezados))
+            g.title, g.width, g.height = titulo, ancho, alto * 0.5
+            h.add_chart(g, f"{get_column_letter(len(encabezados) + 2)}{inicio}")
+            self.cantidad += 1
+        else:
+            h.cell(row=cab + 1, column=1, value="Sin datos en el mes.").font = Font(italic=True, color="888888")
+            ultima = cab + 1
+        self.fila = max(ultima, inicio + alto) + 3
+
+
+def _barras(colores=None, tipo="col", apilado=False, eje_y="", etiquetas=False):
+    def hacer(h, cab, ultima, ncol):
+        g = BarChart()
+        g.type = tipo
+        if apilado:
+            g.grouping, g.overlap = "stacked", 100
+        g.add_data(Reference(h, min_col=2, max_col=ncol, min_row=cab, max_row=ultima), titles_from_data=True)
+        g.set_categories(Reference(h, min_col=1, min_row=cab + 1, max_row=ultima))
+        for i, serie in enumerate(g.series):
+            color = (colores or PALETA)[i % len(colores or PALETA)]
+            serie.graphicalProperties.solidFill = _rgb(color)
+            serie.graphicalProperties.line.solidFill = _rgb(color)
+        if ncol == 2 and colores and len(colores) > 1:  # una sola serie: un color por barra
+            for i in range(ultima - cab):
+                punto = DataPoint(idx=i)
+                punto.graphicalProperties.solidFill = _rgb(colores[i % len(colores)])
+                g.series[0].dPt.append(punto)
+        g.y_axis.title = eje_y
+        g.y_axis.majorGridlines = None if tipo == "bar" else g.y_axis.majorGridlines
+        g.x_axis.delete = g.y_axis.delete = False
+        if ncol == 2:
+            g.legend = None
+        if etiquetas:
+            g.dataLabels = DataLabelList()
+            g.dataLabels.showVal = True
+            g.dataLabels.showSerName = g.dataLabels.showCatName = g.dataLabels.showLegendKey = False
+        return g
+    return hacer
+
+
+def _torta(colores=None):
+    def hacer(h, cab, ultima, ncol):
+        g = PieChart()
+        g.add_data(Reference(h, min_col=2, min_row=cab, max_row=ultima), titles_from_data=True)
+        g.set_categories(Reference(h, min_col=1, min_row=cab + 1, max_row=ultima))
+        for i in range(ultima - cab):
+            punto = DataPoint(idx=i)
+            punto.graphicalProperties.solidFill = _rgb((colores or PALETA)[i % len(colores or PALETA)])
+            g.series[0].dPt.append(punto)
+        g.dataLabels = DataLabelList()
+        g.dataLabels.showPercent = True
+        g.dataLabels.showVal = g.dataLabels.showSerName = g.dataLabels.showCatName = g.dataLabels.showLegendKey = False
+        return g
+    return hacer
+
+
+def _lineas(eje_y=""):
+    def hacer(h, cab, ultima, ncol):
+        g = LineChart()
+        g.add_data(Reference(h, min_col=2, max_col=ncol, min_row=cab, max_row=ultima), titles_from_data=True)
+        g.set_categories(Reference(h, min_col=1, min_row=cab + 1, max_row=ultima))
+        for serie, color, guiones in zip(g.series, (LAVANDA, "8FC3E6"), (None, "dash")):
+            serie.graphicalProperties.line.solidFill = color
+            serie.graphicalProperties.line.width = 28000
+            if guiones:
+                serie.graphicalProperties.line.dashStyle = guiones
+            serie.smooth = False
+        g.y_axis.title = eje_y
+        g.x_axis.delete = g.y_axis.delete = False
+        return g
+    return hacer
+
+
+def hoja_graficos(libro, db, anio, mes, tipos_leche, servicios, actividades):
+    """Gráficos estadísticos del mes: los del Cierre mensual (y de Estadísticas) como gráficos de Excel."""
+    c = cierre.datos_cierre(db, anio, mes, tipos_leche, servicios, actividades)
+    clave = c["clave"]
+    hoja = libro.create_sheet("Gráficos")
+    hoja["A1"] = f"Gráficos estadísticos · {c['titulo']}"
+    hoja["A1"].font = Font(bold=True, size=15, color=LAVANDA)
+    hoja["A2"] = ("Cada gráfico tiene su tabla de datos a la izquierda. Los ml de preparaciones no cuentan las "
+                  "indicaciones eliminadas." + (" Mes en curso: datos parciales." if c["parcial_hasta"] else ""))
+    hoja["A2"].font = Font(italic=True, color="555555")
+    gr = _Graficos(hoja)
+
+    indicadores = [("madres_nuevas", "Madres nuevas"), ("madres_activas", "Madres que donaron"),
+                   ("extracciones", "Extracciones"), ("estimulos", "Estímulos"), ("preparaciones", "Preparaciones"),
+                   ("dosis", "Dosis indicadas"), ("bebes_receptores", "Bebés que recibieron"),
+                   ("actividades", "Otras actividades"), ("altas", "Altas")]
+    gr.bloque(f"Comparación con {c['titulo_anterior'].lower()}", ["Indicador", c["titulo"], c["titulo_anterior"]],
+              [(nombre, c["actual"][k] or 0, c["anterior"][k] or 0) for k, nombre in indicadores],
+              _barras([LAVANDA, "CFC8DE"], tipo="bar"), alto=18, formato="#,##0",
+              nota=f"Leche extraída: {cierre.num(c['actual']['ml_extraidos'], 'ml')} (antes {cierre.num(c['anterior']['ml_extraidos'], 'ml')}). "
+                   f"Leche indicada en preparaciones: {cierre.num(c['actual']['ml_entregados'], 'ml')} "
+                   f"(antes {cierre.num(c['anterior']['ml_entregados'], 'ml')}).")
+
+    gr.bloque("Leche extraída por día (ml)", ["Día", "ml"],
+              [(str(d), v) for d, v in enumerate(c["ml_por_dia"], start=1)],
+              _barras([LAVANDA], eje_y="ml"), alto=max(16, len(c["ml_por_dia"]) - 2), ancho=24)
+
+    colores_leche = {nombre: color for _, nombre, color in cierre.COLORES_LECHE}
+    gr.bloque("Leche extraída por tipo de leche", ["Tipo de leche", "ml", "Registros"],
+              [(nombre, ml or 0, n) for nombre, n, ml in c["por_leche"]],
+              lambda h, cab, ultima, ncol: _torta([colores_leche.get(f[0], (207, 200, 222)) for f in c["por_leche"]])(h, cab, ultima, 2))
+
+    for m in c["por_modalidad"]:
+        gr.bloque(f"{m['titulo']}: ml por mes y tipo de leche (últimos 6 meses)",
+                  ["Mes"] + [nombre for _, nombre, _ in cierre.COLORES_LECHE] + ["Madres"],
+                  [[f["etiqueta"]] + [f["ml"][t] for t, _, _ in cierre.COLORES_LECHE] + [f["madres"]] for f in m["filas"]],
+                  lambda h, cab, ultima, ncol: _barras([col for _, _, col in cierre.COLORES_LECHE], apilado=True, eje_y="ml")(h, cab, ultima, ncol - 1),
+                  ancho=20)
+
+    proy = c["proyeccion"]
+    n_hist = len(proy["metricas"][0]["historia"]) if proy["metricas"] else 0
+    for met in proy["metricas"]:
+        filas = []
+        for i, etiqueta in enumerate(proy["etiquetas"]):
+            real = round(met["historia"][i], 1) if i < n_hist else None
+            futuro = round(met["futuro"][i - n_hist], 1) if i >= n_hist else (real if i == n_hist - 1 else None)
+            filas.append((etiqueta, real, futuro))
+        gr.bloque(f"Proyección: {met['titulo'].lower()} ({met['unidad']})", ["Mes", "Registrado", "Proyectado"], filas,
+                  _lineas(met["unidad"]), nota="6 meses registrados y 3 proyectados con la tendencia lineal.")
+
+    gr.bloque("Preparaciones por tipo (ml indicados)", ["Tipo de preparado", "ml", "Preparaciones", "Dosis"],
+              [(t, ml or 0, n, d or 0) for t, n, d, ml in c["prep_tipo"]],
+              lambda h, cab, ultima, ncol: _barras([LAVANDA], tipo="bar", eje_y="ml")(h, cab, ultima, 2),
+              alto=max(12, len(c["prep_tipo"]) + 4), ancho=20)
+    gr.bloque("Preparaciones por servicio (ml indicados)", ["Servicio", "ml", "Preparaciones"],
+              [(sv, ml or 0, n) for sv, n, ml in c["prep_servicio"]],
+              lambda h, cab, ultima, ncol: _torta()(h, cab, ultima, 2))
+
+    estados = dict(db.execute(
+        "SELECT estado, COUNT(*) FROM entregas_dosis WHERE substr(fecha_hora, 1, 7) = ? GROUP BY estado", (clave,)).fetchall())
+    gr.bloque("Dosis entregadas, devueltas y vencidas", ["Estado", "Dosis"],
+              [(ESTADOS_DOSIS[k], estados[k]) for k in ESTADOS_DOSIS if estados.get(k)],
+              _barras(["6CBF8F", "E6B93C", "E88E5C"], etiquetas=True), formato="#,##0",
+              nota="Registradas desde el 9/12/2026 (pantalla de Preparaciones).")
+    motivos = db.execute(
+        "SELECT COALESCE(NULLIF(motivo, ''), 'Sin motivo'), COUNT(*) FROM entregas_dosis "
+        "WHERE estado = 'devuelta' AND substr(fecha_hora, 1, 7) = ? GROUP BY 1 ORDER BY 2 DESC", (clave,)).fetchall()
+    gr.bloque("Dosis devueltas por motivo", ["Motivo", "Dosis"], [tuple(f) for f in motivos],
+              _barras(["E6B93C"], tipo="bar"), formato="#,##0")
+
+    gr.bloque("Otras actividades por tipo", ["Actividad", "Cantidad"], c["act_tipo"],
+              _barras(["6CBF8F"], tipo="bar", etiquetas=True), formato="#,##0")
+
+    ag = c["agentes"]
+    con_registros = [f for f in ag["filas"] if f["total"]]
+    gr.bloque("Actividad por agente (registros por tarea)", ["Usuario"] + [nombre for _, nombre, _ in ag["tareas"]],
+              [[f["nombre"]] + [f["cantidades"][k] for k, _, _ in ag["tareas"]] for f in con_registros],
+              _barras([color for _, _, color in ag["tareas"]], tipo="bar", apilado=True),
+              alto=max(14, 2 * len(con_registros) + 4), ancho=22, formato="#,##0",
+              nota="Solo usuarios con registros en el mes; una tarea hecha entre 2 o 3 agentes cuenta para cada uno.")
+    hoja.sheet_view.showGridLines = False
+    # Para imprimir: hoja apaisada, todo el ancho en una página.
+    hoja.page_setup.orientation = "landscape"
+    hoja.sheet_properties.pageSetUpPr.fitToPage = True
+    hoja.page_setup.fitToWidth, hoja.page_setup.fitToHeight = 1, 0
+    return gr.cantidad
