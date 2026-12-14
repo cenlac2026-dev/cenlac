@@ -5,6 +5,22 @@
 {% block contenido %}
 <h1>📊 Estadísticas del centro</h1>
 
+{% if puede('resguardo') %}
+<section class="tarjeta resguardo">
+  <form method="get" action="{{ url_for('resguardo_excel') }}" class="filtros">
+    <div>
+      <h2>📗 Resguardo mensual en Excel</h2>
+      <p class="nota">Un archivo con todos los datos del mes: listado completo de madres y bebés, extracciones, preparaciones (también las eliminadas), entregas de dosis, otras actividades, controles, altas, actividad de cada usuario y movimientos. Contiene datos personales y de salud: guárdelo en un lugar seguro.</p>
+    </div>
+    <select name="mes" aria-label="Mes del resguardo">
+      {% for k in meses %}<option value="{{ k }}" {{ 'selected' if k == mes_anterior }}>{{ nombre_mes(k) }}</option>{% endfor %}
+      {% if mes_anterior not in meses %}<option value="{{ mes_anterior }}" selected>{{ nombre_mes(mes_anterior) }}</option>{% endif %}
+    </select>
+    <button class="boton" type="submit">⬇️ Descargar</button>
+  </form>
+</section>
+{% endif %}
+
 <section class="tarjeta proyeccion">
   <div class="encabezado">
     <div>

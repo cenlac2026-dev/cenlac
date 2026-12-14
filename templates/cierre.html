@@ -18,6 +18,7 @@
     <p>Resumen de la actividad del mes, comparado con {{ c.titulo_anterior | lower }}. Descárguelo en PDF para archivar o imprimir.</p>
   </div>
   {% if puede('cierre_imprimir') %}<a class="boton p-cierre_imprimir" href="{{ url_for('cierre_pdf', mes=c.clave) }}" data-descarga>⬇️ Descargar PDF</a>{% endif %}
+  {% if puede('resguardo') %}<a class="boton secundario p-resguardo" href="{{ url_for('resguardo_excel', mes=c.clave) }}" data-descarga title="Excel con todos los datos del mes: madres, bebés, extracciones, preparaciones, entregas, actividades, altas y actividad de cada usuario">📗 Resguardo en Excel</a>{% endif %}
   {% if not puede('cierre_imprimir') %}<span class="nota-permiso p-sin-imprimir">🔒 La descarga e impresión del cierre la realiza el Administrador.</span>{% endif %}
 </section>
 
