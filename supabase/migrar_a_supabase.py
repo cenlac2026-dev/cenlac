@@ -6,8 +6,8 @@ Uso (desde la carpeta de la app):
     set SUPABASE_SERVICE_KEY=...                  (opcional, junto con SUPABASE_URL)
     python supabase/migrar_a_supabase.py
 
-Copia usuarios, madres, bebés, padres, controles, extracciones, actividades y preparaciones
-conservando los números de registro. No borra nada de la base SQLite. Si Supabase ya tiene datos,
+Copia usuarios, madres, bebés, padres, controles, extracciones, actividades, preparaciones, entregas de dosis,
+mensajes y movimientos conservando los números de registro. No borra nada de la base SQLite. Si Supabase ya tiene datos,
 no hace nada (para no duplicar), salvo que se agregue --reemplazar, que vacía Supabase antes de copiar.
 """
 import os
@@ -18,7 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import basedatos  # noqa: E402
 
-TABLAS = ["usuarios", "madres", "bebes", "padres", "controles_bebe", "extracciones", "actividades", "preparaciones"]
+TABLAS = ["usuarios", "madres", "bebes", "padres", "controles_bebe", "extracciones", "actividades", "preparaciones",
+          "entregas_dosis", "mensajes", "novedades"]
 
 
 def main():

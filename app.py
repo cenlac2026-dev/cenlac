@@ -1,5 +1,6 @@
 """CENLAC - Registro de madres donantes del Centro de Lactancia N° 10."""
 import base64
+import hmac
 import os
 import re
 import socket
@@ -17,6 +18,7 @@ import alta
 import archivos
 import basedatos
 import cierre
+import copia
 import crecimiento
 import dosis
 import envivo
@@ -309,11 +311,12 @@ def leer_agentes_extra(db, f):
     return ids + [None] * (len(AGENTES_EXTRA) - len(ids)), errores
 
 
-def init_db():
-    if basedatos.ES_POSTGRES:
+def init_db(ruta=None):
+    """Crea o actualiza las tablas. Con ruta, arma un archivo SQLite (lo usa la copia completa)."""
+    if basedatos.ES_POSTGRES and ruta is None:
         basedatos.crear_tablas_postgres()
         return
-    with sqlite3.connect(DB_PATH) as db:
+    with sqlite3.connect(ruta or DB_PATH) as db:
         db.executescript(ESQUEMA)
         db.executescript(usuarios.ESQUEMA)
         db.executescript(envivo.ESQUEMA_SQLITE)
@@ -1798,6 +1801,58 @@ def resguardo_excel():
     ascii_ = f"resguardo-{elegido[0]}-{elegido[1]:02d}.xlsx"
     return Response(contenido, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nombre)}"})
+
+
+# Copia completa diaria (ver copia.py y la carpeta copia-diaria). La PC de las copias se identifica con la
+# clave CLAVE_COPIA, configurada en Render (nunca por chat ni por correo). El Administrador también puede
+# bajarla desde Estadísticas.
+CLAVE_COPIA = os.environ.get("CLAVE_COPIA", "").strip()
+LARGO_MINIMO_CLAVE_COPIA = 24
+
+
+def autorizar_copia():
+    """Quién pide la copia: la PC de las copias (encabezado X-Clave-Copia) o el Administrador con sesión abierta.
+
+    Corta el pedido (403, o lleva a ingresar) si no es ninguno de los dos.
+    """
+    clave = request.headers.get("X-Clave-Copia", "")
+    if clave:
+        if len(CLAVE_COPIA) < LARGO_MINIMO_CLAVE_COPIA or usuarios.bloqueado():
+            abort(403)
+        if not hmac.compare_digest(clave.encode(), CLAVE_COPIA.encode()):
+            usuarios.anotar_fallo()
+            abort(403)
+        return "PC de copias"
+    u = g.get("usuario")
+    if u is None:
+        abort(redirect(url_for("usuarios.ingresar", siguiente=request.full_path)))
+    if not usuarios.puede("resguardo"):
+        abort(403)
+    return u["nombre"]
+
+
+@app.route("/copia/completa")
+def copia_completa():
+    """Toda la base y el programa en un .zip (cenlac-copia-AAAA-MM-DD.zip)."""
+    quien = autorizar_copia()
+    contenido, cuentas = copia.generar_zip(get_db(), init_db, basedatos.descripcion())
+    print(f"[copia] Copia completa descargada por {quien}: {sum(cuentas.values())} filas, {len(contenido)} bytes", flush=True)
+    return Response(contenido, mimetype="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{copia.nombre_archivo()}"',
+                             "X-Filas-Copiadas": str(sum(cuentas.values())), "Cache-Control": "no-store"})
+
+
+@app.route("/copia/consentimiento/<nombre>")
+def copia_consentimiento(nombre):
+    """Un archivo de consentimiento, para que la PC de las copias guarde los que le faltan."""
+    autorizar_copia()
+    nombre = os.path.basename(nombre)
+    existe = get_db().execute("SELECT 1 FROM madres WHERE consentimiento_archivo = ?", (nombre,)).fetchone()
+    leido = archivos.leer(nombre) if existe else None
+    if leido is None:
+        abort(404)
+    contenido, tipo = leido
+    return Response(contenido, mimetype=tipo, headers={"Cache-Control": "no-store"})
 
 
 def controles_con_nacimiento(bebe, controles):

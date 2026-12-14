@@ -18,6 +18,13 @@
     </select>
     <button class="boton" type="submit">⬇️ Descargar</button>
   </form>
+  <div class="filtros">
+    <div>
+      <h2>💾 Copia completa de la base</h2>
+      <p class="nota">Toda la base (todos los meses, usuarios incluidos) y el programa en un .zip, para volver a abrir CENLAC en una PC si Supabase fallara. La PC de las copias la baja sola todos los días.</p>
+    </div>
+    <a class="boton secundario" href="{{ url_for('copia_completa') }}" data-descarga>⬇️ Copia completa</a>
+  </div>
 </section>
 {% endif %}
 

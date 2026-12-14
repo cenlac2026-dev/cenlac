@@ -54,7 +54,7 @@ Abrir la dirección https, ingresar y tocar **📲 Instalar** (arriba a la derec
 ## Seguridad y copias
 - Todo viaja cifrado (https), y la base solo acepta la contraseña configurada en Render.
 - Las fotos de los consentimientos quedan en un depósito privado: solo se ven desde CENLAC, con un usuario que tenga permiso.
-- Copia de seguridad: en Supabase, **Database > Backups** (plan Pro), o con `pg_dump` usando la misma `DATABASE_URL`.
+- Copia de seguridad: una PC del centro baja todos los días la copia completa (programa y base) con `copia-diaria/INSTALAR-COPIA-DIARIA.bat`; ver `copia-diaria/COMO-FUNCIONA.txt`. También: en Supabase, **Database > Backups** (plan Pro), o `pg_dump` con la misma `DATABASE_URL`.
 - Si alguna vez se filtra una clave: en Supabase, cambiar la contraseña de la base y la service_role key, y actualizarlas en Render.
 
 ## Seguir usando la versión local
