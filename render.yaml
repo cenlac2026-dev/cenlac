@@ -18,6 +18,9 @@ services:
       # Clave de la PC que baja la copia completa todos los días (la genera copia-diaria/INSTALAR-COPIA-DIARIA.bat).
       - key: CLAVE_COPIA
         sync: false
+      # Clave de la copia diaria en Google Drive (la genera copia-drive/CenlacCopia.gs, ver COMO-ACTIVARLA.txt).
+      - key: CLAVE_COPIA_DRIVE
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: TZ
