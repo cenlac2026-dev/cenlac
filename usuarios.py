@@ -3,7 +3,7 @@
 Perfiles:
 - Administrador: todas las funciones, incluida la gestión de usuarios y la impresión del cierre mensual.
 - Jefe: todas las funciones salvo el Cierre mensual (no lo ve) y la gestión de usuarios.
-  Administrador y Jefe pueden descargar el resguardo mensual en Excel.
+  Solo el Administrador descarga el resguardo mensual en Excel.
 - Agente: registra y consulta madres, bebés, extracciones, preparaciones y actividades;
   no ve Estadísticas ni Cierre mensual.
 - Consulta: vista mini (widget de escritorio) con información básica de las madres activas,
@@ -25,14 +25,14 @@ ROLES = {
     "consulta": "Consulta",
 }
 DESCRIPCION_ROLES = {
-    "admin": "Acceso a todas las funciones, gestión de usuarios e impresión del cierre mensual.",
+    "admin": "Acceso a todas las funciones, gestión de usuarios, impresión del cierre mensual y resguardo mensual en Excel.",
     "jefe": "Acceso a todas las funciones, sin Cierre mensual ni gestión de usuarios.",
     "agente": "Carga y consulta de madres, bebés, extracciones, preparaciones y actividades. Sin Estadísticas ni Cierre mensual.",
     "consulta": "Vista mini para el escritorio de la PC con información básica de las madres activas, sin datos personales ni de salud. No puede modificar nada.",
 }
 PERMISOS = {
     "admin": {"basico", "completo", "editar", "eliminar", "estadisticas", "cierre", "cierre_imprimir", "resguardo", "usuarios"},
-    "jefe": {"basico", "completo", "editar", "eliminar", "estadisticas", "resguardo"},
+    "jefe": {"basico", "completo", "editar", "eliminar", "estadisticas"},
     "agente": {"basico", "completo", "editar"},
     "consulta": {"basico"},
 }
