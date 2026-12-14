@@ -6,6 +6,7 @@ import socket
 import sqlite3
 import unicodedata
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, send_from_directory, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -21,6 +22,7 @@ import dosis
 import envivo
 import estadisticas_dosis
 import mensajes
+import resguardo
 import usuarios
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1783,6 +1785,21 @@ def cierre_pdf(mes):
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
 
 
+@app.route("/resguardo")
+def resguardo_excel():
+    """Resguardo del mes en Excel ("Resguardo Noviembre 2026.xlsx") con todos los datos cargados."""
+    elegido = leer_mes(request.args.get("mes", ""))
+    if elegido is None:
+        abort(404)
+    u = g.get("usuario")
+    contenido = resguardo.generar_excel(get_db(), *elegido, TIPOS_LECHE, SERVICIOS, ACTIVIDADES,
+                                        generado_por=u["nombre"] if u else "")
+    nombre = resguardo.nombre_archivo(*elegido)
+    ascii_ = f"resguardo-{elegido[0]}-{elegido[1]:02d}.xlsx"
+    return Response(contenido, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nombre)}"})
+
+
 def controles_con_nacimiento(bebe, controles):
     """Controles del bebé, sumando el peso al nacer como primer punto si no hay control ese día."""
     lista = [dict(c) for c in controles]
@@ -2051,7 +2068,9 @@ def estadisticas():
                "nombre_mes": cierre.nombre_mes(hoy.year, hoy.month), "anio_actual": hoy.year}
     return render_template("estadisticas.html", d=datos, proy=datos_proyeccion(db), riesgo=riesgo,
                            por_modalidad=graficos_modalidad(db), listas=listas, agentes=agentes,
-                           dosis_est=estadisticas_dosis.datos(db))
+                           dosis_est=estadisticas_dosis.datos(db), meses=meses_disponibles(db),
+                           mes_anterior="%d-%02d" % cierre.mes_anterior(hoy.year, hoy.month),
+                           nombre_mes=lambda k: cierre.nombre_mes(*leer_mes(k)))
 
 
 init_db()
