@@ -1,7 +1,7 @@
 /**
  * CENLAC - copia diaria automática en Google Drive.
  *
- * Este programa corre en la cuenta de Google (Gmail) del centro, dentro de Google Apps Script
+ * Este programa corre en la cuenta de Google del centro (respaldocenlac@gmail.com), dentro de Google Apps Script
  * (https://script.google.com). Todos los días, a la hora elegida, le pide a CENLAC la copia completa
  * (el programa y TODOS los datos) y la guarda en la carpeta privada "CENLAC copias" de Google Drive.
  * No hace falta ninguna PC prendida. Si un día no puede, manda un correo a esta misma cuenta.
