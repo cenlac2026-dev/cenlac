@@ -1803,26 +1803,34 @@ def resguardo_excel():
                     headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nombre)}"})
 
 
-# Copia completa diaria (ver copia.py y la carpeta copia-diaria). La PC de las copias se identifica con la
-# clave CLAVE_COPIA, configurada en Render (nunca por chat ni por correo). El Administrador también puede
-# bajarla desde Estadísticas.
-CLAVE_COPIA = os.environ.get("CLAVE_COPIA", "").strip()
+# Copia completa diaria (ver copia.py y las carpetas copia-diaria y copia-drive). La PC de las copias se
+# identifica con la clave CLAVE_COPIA y la copia en Google Drive con CLAVE_COPIA_DRIVE, ambas configuradas en
+# Render (nunca por chat ni por correo). El Administrador también puede bajarla desde Estadísticas.
 LARGO_MINIMO_CLAVE_COPIA = 24
+CLAVES_COPIA = {
+    nombre: clave
+    for nombre, clave in (("PC de copias", os.environ.get("CLAVE_COPIA", "").strip()),
+                          ("Google Drive", os.environ.get("CLAVE_COPIA_DRIVE", "").strip()))
+    if len(clave) >= LARGO_MINIMO_CLAVE_COPIA
+}
 
 
 def autorizar_copia():
-    """Quién pide la copia: la PC de las copias (encabezado X-Clave-Copia) o el Administrador con sesión abierta.
-
-    Corta el pedido (403, o lleva a ingresar) si no es ninguno de los dos.
+    """Quién pide la copia: la PC de las copias o Google Drive (encabezado X-Clave-Copia), o el Administrador
+    con sesión abierta. Corta el pedido (403, o lleva a ingresar) si no es ninguno.
     """
     clave = request.headers.get("X-Clave-Copia", "")
     if clave:
-        if len(CLAVE_COPIA) < LARGO_MINIMO_CLAVE_COPIA or usuarios.bloqueado():
+        if not CLAVES_COPIA or usuarios.bloqueado():
             abort(403)
-        if not hmac.compare_digest(clave.encode(), CLAVE_COPIA.encode()):
+        quien = None
+        for nombre, valida in CLAVES_COPIA.items():  # se comparan todas, para no dar pistas por el tiempo
+            if hmac.compare_digest(clave.encode(), valida.encode()):
+                quien = nombre
+        if quien is None:
             usuarios.anotar_fallo()
             abort(403)
-        return "PC de copias"
+        return quien
     u = g.get("usuario")
     if u is None:
         abort(redirect(url_for("usuarios.ingresar", siguiente=request.full_path)))
