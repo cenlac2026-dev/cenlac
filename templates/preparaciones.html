@@ -165,6 +165,7 @@
     {% endif %}
     <div>
       <h3>{{ p.bebe_nombre }} {{ p.bebe_apellido }}</h3>
+      <div class="ix-fecha">📅 Indicación del <b>{{ p.fecha[8:10] }}/{{ p.fecha[5:7] }}/{{ p.fecha[:4] }}</b></div>
       {% if orden_ind[p.id] %}<span class="etiqueta ix-et">📋 Indicación {{ orden_ind[p.id][0] }} de {{ orden_ind[p.id][1] }}</span>{% endif %}
       <span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span>
       {% macro etiqueta_tipo(tp, extra='') %}<span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in tp | lower else ('etiqueta-formula' if 'rmula' in tp | lower else 'd-tipo') }}">{{ extra }}{{ tp }}</span>{% endmacro %}
