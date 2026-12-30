@@ -853,3 +853,5 @@ tr.vencido td { background: #fdeeed; }
 .pm-chat .ch-m { align-self: flex-end; background: #d63384; color: #fff; }
 .pm-chat .ch-c { align-self: flex-start; background: #fff; }
 .pm-chat textarea { width: 100%; }
+.ix-fecha{display:inline-block;margin:.15rem 0 .35rem;padding:.2rem .6rem;border-radius:6px;background:#fff4d6;border:1px solid #e6c46a;color:#5a4300;font-size:.95rem}
+.ix-fecha b{font-size:1.05rem}
