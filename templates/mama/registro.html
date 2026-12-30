@@ -1,0 +1,25 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Crear mi usuario · CENLAC Mamá{% endblock %}
+{% block contenido %}
+<a class="volver" href="{{ url_for('mama.bienvenida') }}">← Volver</a>
+{% if desde_qr %}<div class="aviso">📷 Entraste con el QR del Centro de Lactancia N° 10</div>{% endif %}
+<h1>Crear mi usuario</h1>
+{% for e in errores %}<div class="aviso error" role="alert">{{ e }}</div>{% endfor %}
+<form method="post">
+  {% if desde_qr %}<input type="hidden" name="qr" value="1">{% endif %}
+  <label>Nombre<input name="nombre" autocomplete="given-name" required maxlength="60" value="{{ datos.nombre or '' }}"></label>
+  <label>Apellido<input name="apellido" autocomplete="family-name" required maxlength="60" value="{{ datos.apellido or '' }}"></label>
+  <label>DNI (será tu usuario)<input name="dni" inputmode="numeric" autocomplete="username" required value="{{ datos.dni or '' }}"></label>
+  <label>Teléfono<input name="telefono" inputmode="tel" autocomplete="tel" maxlength="30" value="{{ datos.telefono or '' }}"></label>
+  <label>Contraseña (6 o más caracteres)<input type="password" name="clave" autocomplete="new-password" required minlength="6"></label>
+  <label>Repetir contraseña<input type="password" name="repetir" autocomplete="new-password" required minlength="6"></label>
+  <label>¿Qué querés hacer?</label>
+  <div class="chips" role="radiogroup">
+    <label><input type="radio" name="modalidad" value="donante" {{ 'checked' if datos.modalidad != 'extraccion' }}><span>💧 Donar mi leche</span></label>
+    <label><input type="radio" name="modalidad" value="extraccion" {{ 'checked' if datos.modalidad == 'extraccion' }}><span>🍼 Solo extracción para mi bebé</span></label>
+  </div>
+  <label class="check"><input type="checkbox" name="consentimiento" value="1" required> Leí y acepto el consentimiento del Centro de Lactancia para usar mis datos en el cuidado de mi bebé y de la leche.</label>
+  <button class="btn centrado" type="submit">Crear usuario y entrar</button>
+  <p class="centro" style="font-size:.85rem">Sin códigos ni mensajes: entrás apenas creás tu usuario.</p>
+</form>
+{% endblock %}

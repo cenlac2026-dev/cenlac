@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block titulo %}Portal madres{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>💌 Portal madres</h1>
+  <div class="mini-cifras">
+    <a href="#leche"><b>{{ cifras.leche }}</b>🍼 leche para recibir</a>
+    <a href="#registros"><b>{{ cifras.registros }}</b>📝 registros nuevos</a>
+    <a href="#turnos"><b>{{ cifras.turnos }}</b>📅 turnos pedidos</a>
+    <a href="#consultas"><b>{{ cifras.consultas }}</b>💬 consultas sin responder</a>
+  </div>
+</div>
+<p class="nota">Lo que las mamás hacen desde su celular con <b>CENLAC Mamá</b> llega acá. La leche que cargan solo queda como «Recibida por» y el nombre de quien la recibió.</p>
+
+<section class="tarjeta" id="leche"><h2>🍼 Leche para recibir</h2>
+  {% for x in leche %}
+  <div class="pm-item{{ ' hecho' if x.recibido }}">
+    <div><b>{{ x.apellido }}, {{ x.nombre }}</b> <span class="etiqueta {{ 'fr-bebe' if x.modalidad == 'extraccion' else 'fr-don' }}">{{ '🍼 Para su bebé' if x.modalidad == 'extraccion' else '💧 Donación' }}</span>
+      <small>{{ texto_fecha(x.creado) | capitalize }} · {{ x.frascos_l | length }} frasco{{ 's' if x.frascos_l | length > 1 }} · {{ '%g' % x.total_ml }} ml ({% for ml in x.frascos_l %}{{ '%g' % ml }}{{ ' + ' if not loop.last }}{% endfor %} ml)</small>
+      {% if not x.madre_id %}<small class="d-parcial">Sin ficha en Madres donantes: al recibirla no pasa a Cadena de frío.</small>{% endif %}</div>
+    <div class="pm-acc">{% if x.recibido %}<span class="en-ok">✅ Recibida por {{ x.usuario_nombre }} · {{ texto_fecha(x.recibido) }}</span>
+      {% else %}<form method="post" action="{{ url_for('portal.recibir', lid=x.id) }}" class="pm-rec">
+        {% if x.madre_id %}<select name="ubicacion" aria-label="Dónde se guarda">{% for v, t in ubicaciones %}<option value="{{ v }}" {{ 'selected' if (x.modalidad == 'extraccion' and 'Heladera' in v and loop.index > 1) or (x.modalidad != 'extraccion' and loop.first) }}>{{ t }}</option>{% endfor %}</select>{% endif %}
+        <button type="submit">✅ Recibir</button></form>{% endif %}</div>
+  </div>
+  {% else %}<p class="vacio">Nada pendiente.</p>{% endfor %}
+</section>
+
+<section class="tarjeta" id="registros"><h2>📝 Registros nuevos</h2>
+  <div class="pm-qr"><div class="pm-qr-img">{{ qr | safe }}</div>
+    <div><b>QR de registro para las mamás</b><small>Se imprime y se pega en el centro. La mamá lo escanea con la cámara, se abre CENLAC Mamá y crea su usuario y contraseña, sin código ni mensaje de verificación.</small>
+      <a class="boton secundario boton-chico" href="{{ url_for('portal.cartel_qr') }}" target="_blank" rel="noopener">🖨️ Imprimir cartel con el QR</a></div></div>
+  {% for c in registros %}
+  <div class="pm-item{{ ' hecho' if c.revisado }}">
+    <div><b>{{ c.apellido }}, {{ c.nombre }}</b> <span class="etiqueta {{ 'fr-bebe' if c.modalidad == 'extraccion' else 'fr-don' }}">{{ '🍼 Solo extracción' if c.modalidad == 'extraccion' else '💧 Quiere donar' }}</span>
+      <small>{{ 'Se registró con el QR' if c.desde_qr else 'Se registró desde la app' }} · {{ texto_fecha(c.creado) }} · DNI {{ c.dni }}{% if c.telefono %} · tel. {{ c.telefono }}{% endif %} · consentimiento aceptado ✓</small>
+      <small>{% if c.madre_id %}✓ Tiene ficha: <a href="{{ url_for('ver', madre_id=c.madre_id) }}">ver ficha N° {{ c.madre_id }}</a>{% else %}Todavía no tiene ficha en Madres donantes.{% endif %}</small></div>
+    <div class="pm-acc">{% if c.revisado %}<span class="en-ok">✓ Revisado por {{ c.usuario_nombre }}</span>{% else %}
+      {% if not c.madre_id %}<a class="boton boton-chico" href="{{ url_for('nueva', nombre=c.nombre, apellido=c.apellido, dni=c.dni, telefono=c.telefono or None, modalidad=c.modalidad) }}">➕ Crear ficha</a>{% endif %}
+      <form method="post" action="{{ url_for('portal.revisado', cid=c.id) }}"><button type="submit" class="secundario boton-chico">✓ Revisado</button></form>{% endif %}</div>
+  </div>
+  {% else %}<p class="vacio">No hay registros nuevos.</p>{% endfor %}
+</section>
+
+<section class="tarjeta" id="turnos"><h2>📅 Turnos pedidos para donar</h2>
+  {% for t in turnos %}
+  <div class="pm-item{{ ' hecho' if t.asignado }}">
+    <div><b>{{ t.apellido }}, {{ t.nombre }}</b><small>Pide turno para donar · {{ texto_fecha(t.creado) }}{% if t.frascos %} · {{ t.frascos }} frascos{% endif %}{% if t.comentario %} · «{{ t.comentario }}»{% endif %}</small></div>
+    <div class="pm-acc">{% if t.asignado %}<span class="en-ok">✅ Turno: {{ texto_turno(t.asignado) }}</span><small>{{ t.usuario_nombre }}</small>{% else %}
+      <form method="post" action="{{ url_for('portal.asignar_turno', tid=t.id) }}" class="pm-turno">
+        <label>Día<input type="date" name="fecha" value="{{ hoy }}" required></label><label>Hora<input type="time" name="hora" value="10:00" required></label>
+        <button type="submit">📅 Confirmar turno</button></form>{% endif %}</div>
+  </div>
+  {% else %}<p class="vacio">No hay turnos pedidos.</p>{% endfor %}
+</section>
+
+<section class="tarjeta" id="consultas"><h2>💬 Consultas y avisos</h2>
+  {% for x in consultas %}{% set k = x.k %}
+  <details class="pm-item pm-conv" id="consulta-{{ k.id }}" {{ 'open' if x.pendiente and loop.index <= 3 }}>
+    <summary><b>{{ k.apellido }}, {{ k.nombre }}</b> · {{ k.tipo }} · {{ x.msgs | length }} mensaje{{ 's' if x.msgs | length != 1 }}
+      {% if x.pendiente %}<span class="etiqueta fr-bebe">Sin responder</span>{% else %}<span class="en-ok">💬 Respondida</span>{% endif %}
+      <q>{{ x.msgs[-1].texto | truncate(90) if x.msgs }}</q></summary>
+    <div class="pm-chat">
+      {% for m in x.msgs %}<div class="ch-b {{ 'ch-m' if m.de == 'madre' else 'ch-c' }}">{% if m.de == 'centro' %}<i>{{ m.usuario_nombre or 'Equipo' }}</i>{% endif %}{{ m.texto }}<small>{{ texto_fecha(m.creado) }}</small></div>{% endfor %}
+      <form method="post" action="{{ url_for('portal.responder', kid=k.id) }}">
+        <textarea name="texto" rows="2" maxlength="1000" required placeholder="Escribí la respuesta para la mamá"></textarea>
+        <div class="acciones">{% if 'retirar' in k.tipo %}<button type="submit" class="secundario" name="texto" value="🚗 Pasamos a retirar tus frascos. Te avisamos el día y la hora por acá." formnovalidate>🚗 Programar retiro</button>{% endif %}<button type="submit">Enviar respuesta</button></div>
+      </form>
+    </div>
+  </details>
+  {% else %}<p class="vacio">No hay consultas.</p>{% endfor %}
+</section>
+{% endblock %}

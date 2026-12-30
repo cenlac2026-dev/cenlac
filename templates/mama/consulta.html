@@ -1,0 +1,11 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Consulta o aviso · CENLAC Mamá{% endblock %}
+{% block contenido %}
+<a class="volver" href="{{ url_for('mama.inicio') }}">← Volver</a>
+<h1>Consulta o aviso</h1>
+<form method="post">
+  <div class="chips">{% for t in tipos %}<label><input type="radio" name="tipo" value="{{ t }}" {{ 'checked' if loop.first }}><span>{{ t }}</span></label>{% endfor %}</div>
+  <label>Mensaje<textarea name="texto" rows="4" maxlength="1000" required placeholder="Escribí tu consulta o tu aviso"></textarea></label>
+  <button class="btn centrado" type="submit">Enviar</button>
+</form>
+{% endblock %}

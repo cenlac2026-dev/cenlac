@@ -25,6 +25,7 @@ import envivo
 import estadisticas_dosis
 import fraccion
 import frio
+import portal
 import mensajes
 import resguardo
 import usuarios
@@ -234,6 +235,7 @@ envivo.iniciar(app, get_db)
 mensajes.iniciar(app, get_db, lambda: usuario_id_actual())
 fraccion.iniciar(app, get_db, lambda: usuario_id_actual())
 frio.iniciar(app, get_db, lambda: usuario_id_actual())
+portal.iniciar(app, get_db, lambda: usuario_id_actual())
 
 
 @app.errorhandler(403)
@@ -327,6 +329,7 @@ def init_db(ruta=None):
         db.executescript(mensajes.ESQUEMA_SQLITE)
         db.executescript(fraccion.ESQUEMA_SQLITE)
         frio.migrar_sqlite(db)
+        db.executescript(portal.ESQUEMA_SQLITE)
         # Bases anteriores: la tabla de actividades no admitía "salida" ni envío/recepción de leche (restricción CHECK).
         # Se rehace conservando los datos.
         sql_act = db.execute("SELECT sql FROM sqlite_master WHERE name = 'actividades'").fetchone()[0]
@@ -889,7 +892,9 @@ def nueva():
         for e in errores:
             flash(e, "error")
         return render_template("formulario.html", madre=madre, padre=padre, bebes=bebes, titulo="Nueva madre donante")
-    return render_template("formulario.html", madre={}, padre=None, bebes=[], titulo="Nueva madre donante")
+    # Desde el Portal madres («Crear ficha») llegan los datos que la mamá cargó al registrarse.
+    previos = {k: request.args[k] for k in ("nombre", "apellido", "dni", "telefono", "modalidad") if request.args.get(k)}
+    return render_template("formulario.html", madre=previos, padre=None, bebes=[], titulo="Nueva madre donante")
 
 
 @app.route("/madres/<int:madre_id>")

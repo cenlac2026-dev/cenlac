@@ -1,0 +1,15 @@
+<div class="car" aria-roledescription="carrusel" aria-label="Información del centro">
+  <div class="car-tr" id="car-tr">{% for c, ic, t, x in diapositivas %}
+    <div class="car-sl" style="background:linear-gradient(135deg,{{ c }})" aria-label="{{ loop.index }} de {{ diapositivas | length }}"><span class="ic" aria-hidden="true">{{ ic }}</span><div><span class="t">{{ t }}</span><p>{{ x | safe }}</p></div></div>{% endfor %}
+  </div>
+  <div class="car-dots">{% for d in diapositivas %}<button type="button" data-i="{{ loop.index0 }}" class="{{ 'si' if loop.first }}" aria-label="Ver {{ d[2] }}"></button>{% endfor %}</div>
+</div>
+<script>
+  (function () {
+    var tr = document.getElementById('car-tr'), dots = document.querySelectorAll('.car-dots button'), i = 0, n = dots.length, t;
+    function ir(k) { i = (k + n) % n; tr.style.transform = 'translateX(-' + i * 100 + '%)'; dots.forEach(function (d, j) { d.classList.toggle('si', j === i); }); }
+    function auto() { clearInterval(t); t = setInterval(function () { ir(i + 1); }, 4500); }
+    dots.forEach(function (d) { d.addEventListener('click', function () { ir(+d.dataset.i); auto(); }); });
+    auto();
+  })();
+</script>

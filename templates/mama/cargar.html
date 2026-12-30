@@ -1,0 +1,28 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Cargar extracción · CENLAC Mamá{% endblock %}
+{% block contenido %}
+<a class="volver" href="{{ url_for('mama.inicio') }}">← Volver</a>
+<h1>Cargar extracción</h1>
+<p>Cargá cada frasco con sus mililitros.</p>
+<form method="post" id="f">
+  <div id="frascos"></div>
+  <button type="button" class="btn alt centrado" id="mas">＋ Agregar otro frasco</button>
+  <p id="total" class="centro"></p>
+  <button class="btn centrado" type="submit">Enviar</button>
+</form>
+<template id="tpl"><div class="tarjeta" style="display:flex;align-items:center;gap:8px"><b style="flex:0 0 auto">🍼 Frasco <span class="n"></span></b>
+  <input type="number" name="ml" min="1" max="500" step="any" inputmode="decimal" required value="120" aria-label="ml" style="margin:0"><span>ml</span>
+  <button type="button" class="quitar" aria-label="Quitar frasco" style="border:0;background:none;font-size:1.2rem;color:#a61e66;cursor:pointer">✕</button></div></template>
+<script>
+  (function () {
+    var caja = document.getElementById('frascos'), tpl = document.getElementById('tpl');
+    function numerar() { var t = 0, n = 0; caja.querySelectorAll('.tarjeta').forEach(function (f) { f.querySelector('.n').textContent = ++n; t += parseFloat(f.querySelector('input').value) || 0; f.querySelector('.quitar').hidden = caja.children.length < 2; });
+      document.getElementById('total').innerHTML = 'Total: <b>' + n + ' frasco' + (n > 1 ? 's' : '') + ' · ' + Math.round(t * 10) / 10 + ' ml</b>'; }
+    function agregar() { caja.appendChild(tpl.content.firstElementChild.cloneNode(true)); numerar(); }
+    document.getElementById('mas').addEventListener('click', function () { if (caja.children.length < {{ 10 }}) agregar(); });
+    caja.addEventListener('click', function (e) { if (e.target.classList.contains('quitar')) { e.target.closest('.tarjeta').remove(); numerar(); } });
+    caja.addEventListener('input', numerar);
+    agregar();
+  })();
+</script>
+{% endblock %}

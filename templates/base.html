@@ -31,6 +31,7 @@
     <nav>
       {% set actual = request.endpoint %}
       <a href="{{ url_for('listado') }}" class="{{ 'activo' if actual in ('listado', 'ver', 'editar', 'crecimiento_bebe') }}">🤱 Madres donantes</a>
+      {% if puede('completo') %}<a href="{{ url_for('portal.bandeja') }}" class="p-completo {{ 'activo' if actual == 'portal.bandeja' }}">💌 Portal madres</a>{% endif %}
       {% if puede('editar') %}<a href="{{ url_for('nueva') }}" class="p-editar {{ 'activo' if actual == 'nueva' }}">➕ Nueva madre</a>{% endif %}
       {% if puede('completo') %}<a href="{{ url_for('preparaciones') }}" class="p-completo {{ 'activo' if actual == 'preparaciones' }}">🧪 Preparaciones y fraccionamiento</a>
       <a href="{{ url_for('frio.pantalla') }}" class="p-completo {{ 'activo' if actual in ('frio.pantalla', 'frio.planilla') }}">❄️ Cadena de frío</a>

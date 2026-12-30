@@ -1,0 +1,13 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Pedir turno para donar · CENLAC Mamá{% endblock %}
+{% block contenido %}
+<a class="volver" href="{{ url_for('mama.inicio') }}">← Volver</a>
+<h1>Pedir turno para donar</h1>
+<p>Pedí tu turno para traer tu leche. El equipo del centro te confirma el <b>día y la hora</b> por acá.</p>
+<form method="post">
+  <label>¿Cuántos frascos tenés para donar?</label>
+  <div class="chips">{% for o in opciones %}<label><input type="radio" name="frascos" value="{{ o }}" {{ 'checked' if loop.index == 2 }}><span>{{ o }}</span></label>{% endfor %}</div>
+  <label>Comentario (opcional)<textarea name="comentario" rows="3" maxlength="300" placeholder="Ej.: prefiero a la mañana"></textarea></label>
+  <button class="btn centrado" type="submit">Pedir turno</button>
+</form>
+{% endblock %}

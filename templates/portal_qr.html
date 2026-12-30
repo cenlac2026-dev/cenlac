@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Cartel QR · CENLAC Mamá</title>
+<style>
+  body { margin: 0; font-family: "Nunito", system-ui, sans-serif; color: #7a1f52; text-align: center; }
+  .barra { padding: 14px; } .barra button { background: #d63384; color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font: inherit; font-weight: 800; cursor: pointer; }
+  .cartel { padding: 16mm 12mm; } h1 { font-size: 34pt; margin: 0; } h2 { font-size: 18pt; } p { font-size: 13pt; color: #444; max-width: 150mm; margin: 6px auto; }
+  .qr { width: 110mm; margin: 10mm auto; } .qr svg { width: 100%; height: auto; }
+  small { color: #777; }
+  @media print { .barra { display: none; } @page { size: A4; margin: 12mm; } }
+</style></head>
+<body>
+  <div class="barra"><button type="button" onclick="window.print()">🖨️ Imprimir cartel</button></div>
+  <div class="cartel">
+    <h1>CENLAC Mamá</h1><p>Centro de Lactancia N° 10</p>
+    <div class="qr">{{ qr | safe }}</div>
+    <h2>Escaneá el código con la cámara de tu celular</h2>
+    <p>Creá tu usuario y contraseña. Vas a poder cargar tu leche, pedir turno para donar y hablar con el equipo.</p>
+    <small>{{ url_qr }}</small>
+  </div>
+</body></html>

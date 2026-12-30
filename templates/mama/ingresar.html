@@ -1,0 +1,13 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Ingresar · CENLAC Mamá{% endblock %}
+{% block contenido %}
+<a class="volver" href="{{ url_for('mama.bienvenida') }}">← Volver</a>
+<h1>Ingresar</h1>
+{% if error %}<div class="aviso error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">
+  <label>Usuario (tu DNI)<input name="dni" inputmode="numeric" autocomplete="username" required value="{{ request.form.dni or '' }}"></label>
+  <label>Contraseña<input type="password" name="clave" autocomplete="current-password" required></label>
+  <button class="btn centrado" type="submit">Entrar</button>
+</form>
+<p class="centro">¿No tenés usuario? <a href="{{ url_for('mama.registro') }}">Registrate</a>. ¿Te olvidaste la contraseña? Pedí ayuda en el centro.</p>
+{% endblock %}
