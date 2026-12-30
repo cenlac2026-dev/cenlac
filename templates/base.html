@@ -32,7 +32,7 @@
       {% set actual = request.endpoint %}
       <a href="{{ url_for('listado') }}" class="{{ 'activo' if actual in ('listado', 'ver', 'editar', 'crecimiento_bebe') }}">🤱 Madres donantes</a>
       {% if puede('editar') %}<a href="{{ url_for('nueva') }}" class="p-editar {{ 'activo' if actual == 'nueva' }}">➕ Nueva madre</a>{% endif %}
-      {% if puede('completo') %}<a href="{{ url_for('preparaciones') }}" class="p-completo {{ 'activo' if actual == 'preparaciones' }}">🧪 Preparaciones</a>
+      {% if puede('completo') %}<a href="{{ url_for('preparaciones') }}" class="p-completo {{ 'activo' if actual == 'preparaciones' }}">🧪 Preparaciones y fraccionamiento</a>
       <a href="{{ url_for('actividades') }}" class="p-completo {{ 'activo' if actual == 'actividades' }}">🌼 Otras actividades</a>{% endif %}
       {% if puede('estadisticas') %}<a href="{{ url_for('estadisticas') }}" class="p-estadisticas {{ 'activo' if actual == 'estadisticas' }}">📊 Estadísticas</a>{% endif %}
       {% if puede('cierre') %}<a href="{{ url_for('cierre_mensual') }}" class="p-cierre {{ 'activo' if actual == 'cierre_mensual' }}">📄 Cierre mensual</a>{% endif %}

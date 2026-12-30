@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block titulo %}Preparaciones{% endblock %}
+{% block titulo %}Preparaciones y fraccionamiento{% endblock %}
 {% block contenido %}
 {% from "_conjunto.html" import agentes_conjunto with context %}
 {% from "_dosis.html" import figura, mamadera, jeringa, icono %}
 {% set volver = request.full_path.rstrip('?') %}
 <div class="encabezado d-cabeza">
-  <h1>🧪 Preparaciones</h1>
+  <h1>🧪 Preparaciones y fraccionamiento</h1>
   <a class="boton d-indicar" id="btn-indicar" href="{{ url_for('preparaciones', nueva=1) }}#nueva" aria-controls="nueva" aria-expanded="{{ 'true' if nueva_abierta else 'false' }}"><span aria-hidden="true">＋</span> Nueva indicación</a>
 </div>
 
@@ -66,6 +66,30 @@
         </div>
       </div>
     </div>
+    {% if not reformula %}
+    <div class="ix-caja">
+      <input type="hidden" name="ind2" id="ix-on" value="">
+      <button type="button" class="secundario" id="ix-add">＋ Agregar otra indicación para este mismo paciente (otra dosis y horario)</button>
+      <div class="bloque-fortificacion ix-bloque" id="ix-bloque" hidden>
+        <div class="d-seg-cab"><b>📋 Indicación 2 · mismo paciente</b><button type="button" class="d-link" id="ix-quitar">Quitar la indicación 2</button></div>
+        <p class="nota">Se guarda como una indicación aparte, con su propia dosis, frecuencia y horarios. El bebé, el servicio y quién indica son los mismos de abajo.</p>
+        <div class="ix-tipos" role="group" aria-label="Preparación de la indicación 2">
+          {% for t in tipos_rapidos if 'fortific' not in t | lower and 'especial' not in t | lower %}<button type="button" class="chip-tipo" data-ix-tipo="{{ t }}">{{ t }}</button>{% endfor %}
+          <input name="tipo_otro_i2" id="ix-otro" class="d-otro" maxlength="80" placeholder="+ Otro preparado (escribir)" aria-label="Otro preparado para la indicación 2">
+        </div>
+        <input type="hidden" name="tipo_i2" id="ix-tipo" value="{{ tipos_rapidos[0] }}">
+        <div class="grilla">
+          <label>Dosis por vez (ml) *<input type="number" name="dosis_ml_i2" id="ix-dosis" min="0.5" max="500" step="0.5" inputmode="decimal" placeholder="Ej.: 5"></label>
+          <div class="d-doble"><label for="ix-cada">Frecuencia *</label>
+            <div class="d-cada"><span>cada</span><input type="number" name="frecuencia_i2" id="ix-cada" min="1" max="24" step="1" value="6"><span>horas</span></div>
+            <div class="d-chips">{% for h in [1, 2, 3, 4, 6, 8] %}<button type="button" class="chip-tipo" data-ix-h="{{ h }}">{{ h }} h</button>{% endfor %}</div></div>
+          <label>Cantidad de dosis *<input type="number" name="cantidad_i2" id="ix-cant" min="1" max="48" step="1" value="4"></label>
+          <label>Hora de la primera dosis *<input type="time" name="primera_i2" id="ix-primera" value="{{ hora_ahora }}"></label>
+          <label class="ancho">Observaciones<input name="obs_i2" maxlength="200" placeholder="Ej.: suplemento nocturno"></label>
+        </div>
+      </div>
+    </div>
+    {% endif %}
   </fieldset>
   <fieldset>
     <legend>👶 Bebé que la recibe</legend>
@@ -135,12 +159,13 @@
 {% for t in tarjetas %}{% set p = t.p %}
   <article class="d-prep" id="prep-{{ p.id }}">
     {% if t.comp and t.separado %}
-    <div class="d-fig d-fig-dos">{% for tp, m in t.comp %}<div>{{ figura(m, 'p' ~ p.id ~ '-' ~ loop.index) }}<b>{{ m | ml }}</b></div>{% endfor %}<small>2 envases</small></div>
+    <div class="d-fig d-fig-dos fx-fig" data-fx-prep="{{ p.id }}" data-fx-num="0" data-fx-ml="{{ p.dosis_ml }}" data-fx-tit="{{ p.bebe_nombre }} {{ p.bebe_apellido }} · {{ tipo_texto(p) }}" tabindex="0" role="button" title="Cargar la leche para todas las dosis">{% for tp, m in t.comp %}<div>{{ figura(m, 'p' ~ p.id ~ '-' ~ loop.index) }}<b>{{ m | ml }}</b></div>{% endfor %}<small>2 envases</small></div>
     {% else %}
-    <div class="d-fig">{{ figura(p.dosis_ml, 'p' ~ p.id) }}<b>{{ p.dosis_ml | ml }}</b><small>{{ t.envase }}{{ ' · mezclados' if t.comp }}</small></div>
+    <div class="d-fig fx-fig" data-fx-prep="{{ p.id }}" data-fx-num="0" data-fx-ml="{{ p.dosis_ml }}" data-fx-tit="{{ p.bebe_nombre }} {{ p.bebe_apellido }} · {{ tipo_texto(p) }}" tabindex="0" role="button" title="Cargar la leche para todas las dosis">{{ figura(p.dosis_ml, 'p' ~ p.id) }}<b>{{ p.dosis_ml | ml }}</b><small>{{ t.envase }}{{ ' · mezclados' if t.comp }}</small>{% set fx0 = fracciones.get(p.id, {}).get(0) %}<span class="fx-chip">{{ '🏷️ Leche cargada' if fx0 else '🏷️ Cargar lote' }}</span></div>
     {% endif %}
     <div>
       <h3>{{ p.bebe_nombre }} {{ p.bebe_apellido }}</h3>
+      {% if orden_ind[p.id] %}<span class="etiqueta ix-et">📋 Indicación {{ orden_ind[p.id][0] }} de {{ orden_ind[p.id][1] }}</span>{% endif %}
       <span class="etiqueta serv-{{ p.servicio }}">{{ SERVICIOS[p.servicio] }}</span>
       {% macro etiqueta_tipo(tp, extra='') %}<span class="etiqueta {{ 'etiqueta-fortificada' if 'fortific' in tp | lower else ('etiqueta-formula' if 'rmula' in tp | lower else 'd-tipo') }}">{{ extra }}{{ tp }}</span>{% endmacro %}
       {% if t.comp %}{% for tp, m in t.comp %}{{ etiqueta_tipo(tp ~ ' · ' ~ (m | ml), loop.index ~ '. ') }}{% endfor %}
@@ -171,11 +196,12 @@
         {% if x.clase in ['pend', 'prox', 'atr', 'libre'] %}
         <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}">
           <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="accion" value="entregar">
-          <button type="submit" class="d-toma {{ x.clase }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></button>
+          <button type="submit" class="d-toma {{ x.clase }}" data-fx-prep="{{ p.id }}" data-fx-num="{{ x.numero }}" data-fx-ml="{{ p.dosis_ml }}" data-fx-tit="{{ p.bebe_nombre }} {{ p.bebe_apellido }} · {{ tipo_texto(p) }}" data-fx-h="{{ x.prog.strftime('%H:%M') }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></button>
         </form>
         {% else %}
         <a class="d-toma {{ x.clase }}" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=clave) }}#prep-{{ p.id }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.libre_a %}<span class="d">libre {{ x.libre_a.strftime('%H:%M') }}</span>{% elif x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></a>
         {% endif %}
+        {% set fx, de_ind = de_dosis(fracciones, p.id, x.numero) %}{% if fx %}<div class="fx-lote">{{ texto_fraccion(fx) }}{% if de_ind %} <i>(indicación)</i>{% endif %}</div>{% endif %}
       </li>
       {% endfor %}
       <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button></form></li>
@@ -250,7 +276,7 @@
     <td data-l="Entrega" class="t"><b>{{ f.hora.strftime('%H:%M') if f.hora }}</b></td>
     {% if con_bebe %}<td data-l="Bebé">{{ f.bebe }}</td>{% endif %}
     <td data-l="Servicio"><span class="etiqueta serv-{{ e.servicio }}">{{ SERVICIOS[e.servicio] }}</span></td>
-    <td data-l="Preparación">{% if f.comp %}{% for tp, m in f.comp %}{% if e.sin_entregar == loop.index %}<s>{{ tp }} {{ m | ml }}</s> <span class="d-parcial">no se entregó</span>{% else %}{{ tp }} {{ m | ml }}{% endif %}{{ '<br>' | safe if not loop.last }}{% endfor %}{% else %}{{ e.tipo_preparacion }}{% endif %}{% if e.eliminada %}<br><small class="d-parcial">indicación eliminada</small>{% elif e.reemplazada_por %}<br><small>indicación anterior</small>{% endif %}</td>
+    <td data-l="Preparación">{% if f.comp %}{% for tp, m in f.comp %}{% if e.sin_entregar == loop.index %}<s>{{ tp }} {{ m | ml }}</s> <span class="d-parcial">no se entregó</span>{% else %}{{ tp }} {{ m | ml }}{% endif %}{{ '<br>' | safe if not loop.last }}{% endfor %}{% else %}{{ e.tipo_preparacion }}{% endif %}{% if e.eliminada %}<br><small class="d-parcial">indicación eliminada</small>{% elif e.reemplazada_por %}<br><small>indicación anterior</small>{% endif %}{% set fx = de_dosis(consulta.fracciones, e.preparacion_id, e.numero)[0] %}{% if fx %}<div class="fx-lote">{{ texto_fraccion(fx) }}</div>{% endif %}</td>
     <td data-l="Dosis" class="num">{{ f.ml | ml }}<small>{{ f.envase }}</small></td>
     <td data-l="Horario" class="t">{{ f.prog.strftime('%H:%M') }}</td>
     <td data-l="Entregó">{{ quienes(e) if e.usuario_nombre else '—' }}</td>
@@ -429,4 +455,115 @@
     pintar();
   })();
 </script>
+
+<dialog class="fx-dlg" id="fx-dlg" aria-labelledby="fx-titulo">
+  <form method="post" id="fx-form">
+    <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="numero" id="fx-num">
+    <div class="fx-cab"><h2 id="fx-titulo">Dosis</h2><button type="button" class="d-link fx-x" id="fx-cerrar" aria-label="Cerrar">✕</button></div>
+    <p class="nota" id="fx-sub"></p>
+    <div class="opciones fx-origen"><span>¿Qué leche lleva?</span>
+      <label class="opcion"><input type="radio" name="origen" value="pasteurizada"> 🏥 Leche pasteurizada</label>
+      <label class="opcion"><input type="radio" name="origen" value="materna"> 🤱 Leche materna (de su mamá)</label>
+      <label class="opcion"><input type="radio" name="origen" value="preparacion"> 🥣 Preparación</label>
+    </div>
+    <div id="fx-past" hidden>
+      <p class="nota">Escriba el N° de lote tal como figura en el rótulo del frasco (ej.: 6231/280726/417) y los ml que usa de ese frasco.</p>
+      <div id="fx-filas"></div>
+      <button type="button" class="secundario d-chico" id="fx-mas">＋ Otro frasco</button>
+    </div>
+    <div id="fx-otro" class="grilla" hidden>
+      <label id="fx-det-l"><span id="fx-det-t">Frasco de su mamá (opcional)</span><input name="detalle" id="fx-det" maxlength="80"></label>
+      <label>Fracción (ml)<input type="number" name="ml_origen" id="fx-ml" min="0.5" max="500" step="0.5" inputmode="decimal"></label>
+    </div>
+    <p class="nota" id="fx-total"></p>
+    <div class="acciones">
+      <button type="submit" name="accion" value="guardar" class="secundario">Guardar</button>
+      <button type="submit" name="accion" value="entregar" id="fx-entregar">Guardar y entregar</button>
+      <button type="button" class="d-link" id="fx-solo">Entregar sin cargar la leche</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="fx-lotes">{% for l in lotes_sugeridos %}<option value="{{ l }}">{% endfor %}</datalist>
+<script>
+  (function () {
+    // Fraccionamiento: tocar una dosis abre esta ventana para cargar qué leche lleva (y el lote si es pasteurizada).
+    var dlg = document.getElementById('fx-dlg'), form = document.getElementById('fx-form'), $ = function (s) { return dlg.querySelector(s); };
+    var DATOS = {{ fracciones | tojson }}, actual = null, boton = null;
+    var TIPOS = {{ tipos_rapidos | tojson }};
+    function fila(lote, ml) {
+      var d = document.createElement('div'); d.className = 'fx-fila';
+      d.innerHTML = '<label>N° de lote<input name="lote" list="fx-lotes" maxlength="60" placeholder="6231/280726/417"></label>' +
+        '<label>ml<input type="number" name="ml_lote" min="0.5" max="500" step="0.5" inputmode="decimal"></label>' +
+        '<button type="button" class="d-link fx-quitar" title="Quitar este frasco">✕</button>';
+      d.querySelector('[name=lote]').value = lote || ''; d.querySelector('[name=ml_lote]').value = ml || '';
+      $('#fx-filas').appendChild(d);
+    }
+    function origen() { return (form.querySelector('[name=origen]:checked') || {}).value; }
+    function total() {
+      var o = origen(), t = 0;
+      if (o === 'pasteurizada') form.querySelectorAll('[name=ml_lote]').forEach(function (i) { t += parseFloat(i.value) || 0; });
+      else t = parseFloat($('#fx-ml').value) || 0;
+      t = Math.round(t * 10) / 10;
+      $('#fx-total').innerHTML = o ? 'Total: <b>' + t + ' ml</b> de ' + actual.ml + ' ml indicados' + (t && Math.abs(t - actual.ml) > 0.01 ? ' · <span class="d-parcial">no coincide con la dosis</span>' : '') : '';
+    }
+    function pintar() {
+      var o = origen();
+      $('#fx-past').hidden = o !== 'pasteurizada'; $('#fx-otro').hidden = !o || o === 'pasteurizada';
+      $('#fx-det-t').textContent = o === 'preparacion' ? 'Qué preparación' : 'Frasco de su mamá (opcional)';
+      $('#fx-det').setAttribute('list', o === 'preparacion' ? 'fx-tipos' : '');
+      $('#fx-det').required = o === 'preparacion';
+      total();
+    }
+    function abrir(el) {
+      var prep = +el.dataset.fxPrep, num = +el.dataset.fxNum;
+      actual = {prep: prep, num: num, ml: parseFloat(el.dataset.fxMl)};
+      form.action = '/preparaciones/' + prep + '/fraccion'; $('#fx-num').value = num;
+      $('#fx-titulo').textContent = num ? '🍼 Dosis ' + num + (el.dataset.fxH ? ' · ' + el.dataset.fxH : '') : '🏷️ Leche para toda la indicación';
+      $('#fx-sub').textContent = el.dataset.fxTit + ' · ' + actual.ml + ' ml' + (num ? '' : ' · vale para todas las dosis que no tengan su propio dato');
+      $('#fx-entregar').hidden = !num; $('#fx-solo').hidden = !num;
+      var p = DATOS[prep] || {}, previo = p[num] || p[0] || [];
+      $('#fx-filas').innerHTML = '';
+      var o = previo.length ? previo[0].origen : (/pasteur/i.test(el.dataset.fxTit) ? 'pasteurizada' : /rmula/i.test(el.dataset.fxTit) ? 'preparacion' : 'materna');
+      form.querySelectorAll('[name=origen]').forEach(function (r) { r.checked = r.value === o; });
+      if (o === 'pasteurizada' && previo.length) previo.forEach(function (f) { fila(f.lote, f.ml); }); else fila('', actual.ml);
+      $('#fx-det').value = o !== 'pasteurizada' && previo.length ? (previo[0].detalle || '') : '';
+      $('#fx-ml').value = o !== 'pasteurizada' && previo.length ? previo[0].ml : actual.ml;
+      pintar(); boton = el;
+      if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    }
+    document.addEventListener('click', function (e) {
+      var el = e.target.closest('.d-tomas button.d-toma[data-fx-prep], .fx-fig');
+      if (!el) return;
+      e.preventDefault(); abrir(el);
+    });
+    document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('fx-fig')) { e.preventDefault(); abrir(e.target); } });
+    form.addEventListener('change', function (e) { if (e.target.name === 'origen') pintar(); });
+    form.addEventListener('input', total);
+    $('#fx-mas').addEventListener('click', function () { fila('', ''); total(); });
+    $('#fx-filas').addEventListener('click', function (e) { if (e.target.classList.contains('fx-quitar') && $('#fx-filas').children.length > 1) { e.target.parentNode.remove(); total(); } });
+    $('#fx-cerrar').addEventListener('click', function () { dlg.close(); });
+    // Entregar como siempre, sin cargar la leche: se envía el formulario original de la dosis.
+    $('#fx-solo').addEventListener('click', function () { dlg.close(); var f = boton && boton.closest('form'); if (f) f.submit(); });
+  })();
+  (function () {
+    // Indicación 2 para el mismo paciente.
+    var on = document.getElementById('ix-on'); if (!on) return;
+    var blq = document.getElementById('ix-bloque'), add = document.getElementById('ix-add'), tipo = document.getElementById('ix-tipo'), otro = document.getElementById('ix-otro');
+    var dosis = document.getElementById('ix-dosis'), cada = document.getElementById('ix-cada');
+    function pintar() {
+      var activo = !!on.value; blq.hidden = !activo; add.hidden = activo; dosis.required = activo;
+      document.querySelectorAll('[data-ix-tipo]').forEach(function (b) { b.classList.toggle('elegido', !otro.value.trim() && b.dataset.ixTipo === tipo.value); });
+      document.querySelectorAll('[data-ix-h]').forEach(function (b) { b.classList.toggle('elegido', b.dataset.ixH === cada.value); });
+    }
+    add.addEventListener('click', function () { on.value = '1'; pintar(); dosis.focus(); });
+    document.getElementById('ix-quitar').addEventListener('click', function () { on.value = ''; pintar(); });
+    blq.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.ixTipo) { tipo.value = b.dataset.ixTipo; otro.value = ''; }
+      if (b.dataset.ixH) { cada.value = b.dataset.ixH; document.getElementById('ix-cant').value = Math.max(1, Math.floor(24 / +b.dataset.ixH)); }
+      pintar(); });
+    otro.addEventListener('input', pintar); cada.addEventListener('input', pintar);
+    pintar();
+  })();
+</script>
+<datalist id="fx-tipos">{% for t in tipos_rapidos %}<option value="{{ t }}">{% endfor %}</datalist>
 {% endblock %}
