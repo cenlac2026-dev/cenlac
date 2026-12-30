@@ -31,8 +31,12 @@
     <nav>
       {% set actual = request.endpoint %}
       <a href="{{ url_for('listado') }}" class="{{ 'activo' if actual in ('listado', 'ver', 'editar', 'crecimiento_bebe') }}">🤱 Madres donantes</a>
+      {% if puede('completo') %}<a href="{{ url_for('portal.bandeja') }}" class="p-completo {{ 'activo' if actual == 'portal.bandeja' }}">💌 Portal madres</a>{% endif %}
       {% if puede('editar') %}<a href="{{ url_for('nueva') }}" class="p-editar {{ 'activo' if actual == 'nueva' }}">➕ Nueva madre</a>{% endif %}
-      {% if puede('completo') %}<a href="{{ url_for('preparaciones') }}" class="p-completo {{ 'activo' if actual == 'preparaciones' }}">🧪 Preparaciones</a>
+      {% if puede('completo') %}<a href="{{ url_for('preparaciones') }}" class="p-completo {{ 'activo' if actual == 'preparaciones' }}">🧪 Preparaciones y fraccionamiento</a>
+      <a href="{{ url_for('frio.pantalla') }}" class="p-completo {{ 'activo' if actual in ('frio.pantalla', 'frio.planilla') }}">❄️ Cadena de frío</a>
+      <a href="{{ url_for('frio.envios') }}" class="p-completo {{ 'activo' if actual == 'frio.envios' }}">🚚 Envíos</a>
+      <a href="{{ url_for('frio.recepcion') }}" class="p-completo {{ 'activo' if actual == 'frio.recepcion' }}">📥 Recepción</a>
       <a href="{{ url_for('actividades') }}" class="p-completo {{ 'activo' if actual == 'actividades' }}">🌼 Otras actividades</a>{% endif %}
       {% if puede('estadisticas') %}<a href="{{ url_for('estadisticas') }}" class="p-estadisticas {{ 'activo' if actual == 'estadisticas' }}">📊 Estadísticas</a>{% endif %}
       {% if puede('cierre') %}<a href="{{ url_for('cierre_mensual') }}" class="p-cierre {{ 'activo' if actual == 'cierre_mensual' }}">📄 Cierre mensual</a>{% endif %}

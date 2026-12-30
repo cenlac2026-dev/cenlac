@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block titulo %}Recepción de leche pasteurizada{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>📥 Recepción de leche pasteurizada</h1>
+  <div class="mini-cifras"><span><b>{{ stock | length }}</b>frascos en stock</span><span><b>{{ stock | sum(attribute='ml') | ml }}</b>en total</span></div>
+</div>
+<form method="post" class="formulario" id="nueva">
+  <fieldset>
+    <legend>🚚 Llegada</legend>
+    <div class="grilla">
+      <label class="ancho">Llega desde<input name="desde" value="{{ destino }}" maxlength="80" required></label>
+      <label>Fecha<input type="date" name="fecha" value="{{ hoy }}" required></label>
+      <label>Hora<input type="time" name="hora" value="{{ hora }}" required></label>
+      <label>Temperatura al llegar (°C)<input name="temperatura" id="rc-temp" inputmode="decimal" placeholder="Ej.: -18"></label>
+    </div>
+    <p class="d-alerta" id="rc-aviso" hidden>⚠️ Llegó a más de −3 °C: revisar la cadena de frío antes de guardarla.</p>
+  </fieldset>
+  <fieldset>
+    <legend>🏷️ Ficha de cada frasco (datos del rótulo)</legend>
+    <p class="nota">Copie los datos tal como figuran en el rótulo del banco. «Mantener freezado hasta» se completa solo a 6 meses de la fecha de procesado; se puede corregir.</p>
+    <div id="rc-frascos"></div>
+    <button type="button" class="secundario" id="rc-mas">＋ Agregar otro frasco</button>
+    <div class="acciones"><button type="submit">💾 Registrar ingreso</button><span class="nota" id="rc-total"></span></div>
+  </fieldset>
+</form>
+<template id="rc-tpl">
+  <div class="rc-frasco">
+    <div class="rc-cab"><b>Frasco <span class="rc-n"></span></b><button type="button" class="d-link rc-quitar">Quitar</button></div>
+    <div class="grilla">
+      <label>FRASCO/LOTE *<input name="lote" required maxlength="60" placeholder="6231/280726/417"></label>
+      <label>Volumen (ml) *<input name="ml" type="number" min="1" max="1000" step="any" inputmode="decimal" required value="60"></label>
+      <label>Cal/litro<input name="cal_litro" inputmode="decimal" placeholder="557.20"></label>
+      <label>Acidez (°D)<input name="acidez" inputmode="decimal" placeholder="5"></label>
+      <label>Tipo de leche<select name="tipo_leche"><option value="">—</option>{% for t in tipos %}<option>{{ t }}</option>{% endfor %}</select></label>
+      <label>Fecha de procesado<input type="date" name="procesado" class="rc-proc"></label>
+      <label>Mantener freezado hasta<input type="date" name="vence" class="rc-vence"></label>
+      <label>Guardar en<select name="ubicacion">{% for v, txt in ubicaciones %}<option value="{{ v }}">{{ txt }}</option>{% endfor %}</select></label>
+      <label class="ancho">Observaciones<input name="observaciones" maxlength="200"></label>
+    </div>
+  </div>
+</template>
+
+<section class="tarjeta" id="stock">
+  <h2>🧊 Frascos pasteurizados en stock</h2>
+  {% if stock %}
+  <div class="tabla-contenedor"><table>
+    <thead><tr><th>FRASCO/LOTE</th><th>Tipo</th><th class="num">ml</th><th>Cal/l · acidez</th><th>Procesado</th><th>Freezado hasta</th><th>Lugar</th><th></th></tr></thead>
+    <tbody>{% for f in stock %}{% set vencido = f.vence and f.vence < hoy %}
+      <tr{{ ' class="vencido"' if vencido }}>
+        <td data-l="Lote"><b>{{ f.lote }}</b></td><td data-l="Tipo">{{ f.tipo_leche or '—' }}</td><td data-l="ml" class="num">{{ f.ml | ml }}</td>
+        <td data-l="Cal/l · acidez">{{ '%g' % f.cal_litro if f.cal_litro else '—' }} · {{ '%g' % f.acidez if f.acidez is not none else '—' }}</td>
+        <td data-l="Procesado">{{ f.procesado | fecha }}</td><td data-l="Freezado hasta">{{ f.vence | fecha }}{% if vencido %} <span class="d-parcial">vencido</span>{% endif %}</td>
+        <td data-l="Lugar">{{ f.ubicacion or '—' }}</td>
+        <td class="fr-acc"><form method="post" action="{{ url_for('frio.salida_frasco', fid=f.id) }}"><button type="submit" class="secundario d-chico" name="motivo" value="usado">✓ Usado</button> <button type="submit" class="d-link" name="motivo" value="descartado">Descartar</button></form></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vacio">No hay frascos pasteurizados en stock.</p>{% endif %}
+  {% if llegadas %}<h3>Últimas llegadas</h3>
+  <ul class="rc-llegadas">{% for l in llegadas %}<li>{{ l.fecha_hora[8:10] }}/{{ l.fecha_hora[5:7] }} {{ l.fecha_hora[11:16] }} · <b>{{ l.frascos }} frasco{{ 's' if l.frascos != 1 }}</b> desde {{ l.desde }}{% if l.temperatura is not none %} · {{ '%g' % l.temperatura }} °C{% endif %} · {{ l.usuario_nombre or '' }}</li>{% endfor %}</ul>{% endif %}
+</section>
+<script>
+  (function () {
+    var caja = document.getElementById('rc-frascos'), tpl = document.getElementById('rc-tpl');
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function seis(v) { var p = v.split('-').map(Number), d = new Date(p[0], p[1] - 1 + 6, 1), ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(Math.min(p[2], ult)); }
+    function numerar() { var n = 0, ml = 0; caja.querySelectorAll('.rc-frasco').forEach(function (f) { f.querySelector('.rc-n').textContent = ++n; ml += parseFloat(f.querySelector('[name=ml]').value) || 0;
+      f.querySelector('.rc-quitar').hidden = caja.children.length < 2; });
+      document.getElementById('rc-total').textContent = n + ' frasco' + (n > 1 ? 's' : '') + ' · ' + Math.round(ml * 10) / 10 + ' ml'; }
+    function agregar() { var nodo = tpl.content.firstElementChild.cloneNode(true), prev = caja.lastElementChild;
+      if (prev) ['procesado', 'vence', 'tipo_leche', 'ubicacion'].forEach(function (k) { nodo.querySelector('[name=' + k + ']').value = prev.querySelector('[name=' + k + ']').value; });
+      caja.appendChild(nodo); numerar(); }
+    caja.addEventListener('input', function (e) { if (e.target.classList.contains('rc-proc') && e.target.value) e.target.closest('.rc-frasco').querySelector('.rc-vence').value = seis(e.target.value); numerar(); });
+    caja.addEventListener('click', function (e) { if (e.target.classList.contains('rc-quitar')) { e.target.closest('.rc-frasco').remove(); numerar(); } });
+    document.getElementById('rc-mas').addEventListener('click', agregar);
+    document.getElementById('rc-temp').addEventListener('input', function () { var v = parseFloat(this.value.replace(',', '.')); document.getElementById('rc-aviso').hidden = !(v > -3); });
+    agregar();
+  })();
+</script>
+{% endblock %}

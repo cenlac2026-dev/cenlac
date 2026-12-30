@@ -1,0 +1,9 @@
+{% extends "mama/base.html" %}
+{% block contenido %}
+<div class="fam">{% include "mama/_familia.html" %}</div>
+<h1 class="centro">Bienvenida a CENLAC Mamá</h1>
+<p class="centro">Cargá tu leche, pedí turnos para donar y hablá con el equipo del centro.</p>
+<a class="btn centrado" href="{{ url_for('mama.ingresar') }}">Ingresar<small>Ya tengo usuario</small></a>
+<a class="btn alt centrado" href="{{ url_for('mama.registro') }}">Registrarme<small>Es mi primera vez</small></a>
+{% include "mama/_carrusel.html" %}
+{% endblock %}

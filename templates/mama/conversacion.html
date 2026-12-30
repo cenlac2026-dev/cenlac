@@ -1,0 +1,29 @@
+{% extends "mama/base.html" %}
+{% block titulo %}Conversación con el centro · CENLAC Mamá{% endblock %}
+{% block cabeza %}<style>
+  main { display: flex; flex-direction: column; padding: 0; }
+  .ch-cab { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f3d3e3; background: #fff; }
+  .ch-cab b { display: block; color: var(--lav-o); } .ch-cab small { color: var(--suave); }
+  .ch-x { font-size: 1.3rem; text-decoration: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--lav-c); }
+  .ch-lista { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-height: 50vh; }
+  .ch-b { max-width: 82%; padding: 9px 12px; border-radius: 16px; font-size: .95rem; line-height: 1.35; box-shadow: 0 2px 6px rgba(0,0,0,.06); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ch-b small { display: block; font-size: .7rem; opacity: .75; margin-top: 3px; text-align: right; }
+  .ch-b i { display: block; font-style: normal; font-weight: 800; font-size: .75rem; color: var(--lav-o); margin-bottom: 2px; }
+  .ch-m { align-self: flex-end; background: var(--lav); color: #fff; border-bottom-right-radius: 5px; }
+  .ch-c { align-self: flex-start; background: #fff; border-bottom-left-radius: 5px; }
+  .ch-esp { text-align: center; font-size: .85rem; }
+  .ch-pie { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #f3d3e3; }
+  .ch-pie input { margin: 0; } .ch-pie button { border: 0; border-radius: 14px; background: var(--lav); color: #fff; font: inherit; font-weight: 800; padding: 0 16px; cursor: pointer; }
+</style>{% endblock %}
+{% block contenido %}
+<div class="ch-cab" role="dialog" aria-label="Conversación con el centro"><div><b>💬 Conversación con el centro</b><small>{{ k.tipo }}</small></div><a class="ch-x" href="{{ url_for('mama.inicio') }}" aria-label="Cerrar">✕</a></div>
+<div class="ch-lista">
+  {% for m in mensajes %}<div class="ch-b {{ 'ch-m' if m.de == 'madre' else 'ch-c' }}">{% if m.de == 'centro' %}<i>{{ m.usuario_nombre or 'Equipo del centro' }}</i>{% endif %}{{ m.texto }}<small>{{ texto_fecha(m.creado) }}</small></div>{% endfor %}
+  {% if not mensajes | selectattr('de', 'equalto', 'centro') | list %}<p class="ch-esp">Tu mensaje llegó al equipo del centro. Te responden por acá (todos los días, de 07 a 20 h).</p>{% endif %}
+  <span id="fin"></span>
+</div>
+<form method="post" class="ch-pie"><input name="texto" maxlength="1000" placeholder="Escribí otro mensaje…" aria-label="Mensaje" autocomplete="off" {{ '' if nueva else 'autofocus' }}><button type="submit">Enviar</button></form>
+<script>window.scrollTo(0, document.body.scrollHeight);
+  // Las respuestas del centro aparecen solas (si no está escribiendo).
+  setInterval(function () { if (!document.querySelector(".ch-pie input").value) location.reload(); }, 20000);</script>
+{% endblock %}

@@ -23,6 +23,9 @@ import crecimiento
 import dosis
 import envivo
 import estadisticas_dosis
+import fraccion
+import frio
+import portal
 import mensajes
 import resguardo
 import usuarios
@@ -230,6 +233,9 @@ def get_db():
 usuarios.iniciar(app, get_db)
 envivo.iniciar(app, get_db)
 mensajes.iniciar(app, get_db, lambda: usuario_id_actual())
+fraccion.iniciar(app, get_db, lambda: usuario_id_actual())
+frio.iniciar(app, get_db, lambda: usuario_id_actual())
+portal.iniciar(app, get_db, lambda: usuario_id_actual())
 
 
 @app.errorhandler(403)
@@ -321,6 +327,9 @@ def init_db(ruta=None):
         db.executescript(usuarios.ESQUEMA)
         db.executescript(envivo.ESQUEMA_SQLITE)
         db.executescript(mensajes.ESQUEMA_SQLITE)
+        db.executescript(fraccion.ESQUEMA_SQLITE)
+        frio.migrar_sqlite(db)
+        db.executescript(portal.ESQUEMA_SQLITE)
         # Bases anteriores: la tabla de actividades no admitía "salida" ni envío/recepción de leche (restricción CHECK).
         # Se rehace conservando los datos.
         sql_act = db.execute("SELECT sql FROM sqlite_master WHERE name = 'actividades'").fetchone()[0]
@@ -883,7 +892,9 @@ def nueva():
         for e in errores:
             flash(e, "error")
         return render_template("formulario.html", madre=madre, padre=padre, bebes=bebes, titulo="Nueva madre donante")
-    return render_template("formulario.html", madre={}, padre=None, bebes=[], titulo="Nueva madre donante")
+    # Desde el Portal madres («Crear ficha») llegan los datos que la mamá cargó al registrarse.
+    previos = {k: request.args[k] for k in ("nombre", "apellido", "dni", "telefono", "modalidad") if request.args.get(k)}
+    return render_template("formulario.html", madre=previos, padre=None, bebes=[], titulo="Nueva madre donante")
 
 
 @app.route("/madres/<int:madre_id>")
@@ -895,6 +906,7 @@ def ver(madre_id):
         crec=resumen_crecimiento(get_db(), bebes), SEXOS=crecimiento.SEXOS,
         etiqueta_nueva=etiqueta_de_madre(request.args.get("etiqueta", type=int), madre_id),
         hoy=ahora.strftime("%Y-%m-%d"), ahora=ahora.strftime("%H:%M"),
+        ubicaciones=frio.opciones_ubicacion(get_db()), LUGARES=frio.LUGARES,
     )
 
 
@@ -923,6 +935,9 @@ def nueva_extraccion(madre_id):
         errores.append("La cantidad debe ser un número de mililitros (0 a 2000).")
     if tipo == "extraccion" and not cantidad:
         errores.append("Indique la cantidad extraída en mililitros.")
+    # Dónde se extrajo (para el N° de lote: CRLH o DOM) y dónde se guarda el frasco (Cadena de frío).
+    lugar_ext = f.get("lugar_extraccion") if f.get("lugar_extraccion") in frio.LUGARES else None
+    ubicacion = (f.get("ubicacion") or "").strip()[:60] or None if tipo == "extraccion" else None
     extra, errores_extra = leer_agentes_extra(get_db(), f)
     errores += errores_extra
     if errores:
@@ -932,9 +947,9 @@ def nueva_extraccion(madre_id):
         db = get_db()
         cur = db.execute(
             "INSERT INTO extracciones (madre_id, fecha_hora, tipo, cantidad_ml, tipo_leche, caracteristicas, usuario_id, "
-            "agente2_id, agente3_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "agente2_id, agente3_id, lugar_extraccion, ubicacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (madre_id, fecha_hora, tipo, cantidad_ml, tipo_leche, (f.get("caracteristicas") or "").strip(),
-             usuario_id_actual(), *extra),
+             usuario_id_actual(), *extra, lugar_ext, ubicacion),
         )
         db.commit()
         flash(f"{TIPOS_REGISTRO[tipo]} registrada. Ya está lista su etiqueta con código QR.")
@@ -1257,6 +1272,34 @@ def preparaciones():
                     raise ValueError
             except ValueError:
                 errores.append("La dosis del segundo preparado debe ser un número de mililitros (mayor que 0).")
+        # Otra indicación para el mismo paciente, con su propia dosis y horarios (pedido 30/12).
+        ind2 = None
+        if texto("ind2") and not texto("reformula"):
+            tipo_i2 = texto("tipo_otro_i2") or texto("tipo_i2")
+            ind2 = {"tipo": tipo_i2, "obs": texto("obs_i2")}
+            if not tipo_i2:
+                errores.append("Elija la preparación de la indicación 2.")
+            try:
+                ind2["ml"] = float(texto("dosis_ml_i2").replace(",", "."))
+                if not 0 < ind2["ml"] <= 500:
+                    raise ValueError
+            except ValueError:
+                errores.append("La dosis de la indicación 2 debe ser un número de mililitros (mayor que 0).")
+            cada2, cant2 = texto("frecuencia_i2"), texto("cantidad_i2")
+            if not cada2.isdigit() or not 1 <= int(cada2) <= 24:
+                errores.append("La frecuencia de la indicación 2 debe ser cada 1 a 24 horas.")
+            else:
+                ind2["cada"] = int(cada2)
+            if not cant2.isdigit() or not 1 <= int(cant2) <= 48:
+                errores.append("La cantidad de dosis de la indicación 2 debe ser un número entero entre 1 y 48.")
+            else:
+                ind2["cant"] = int(cant2)
+            try:
+                ind2["primera"] = datetime.strptime(texto("primera_i2") or texto("hora_primera_dosis"), "%H:%M").strftime("%H:%M")
+            except ValueError:
+                errores.append("Indique la hora de la primera dosis de la indicación 2.")
+            if es_fortificada(tipo_i2) or es_formula_especial(tipo_i2):
+                errores.append("La leche fortificada o la fórmula especial cárguela como indicación principal (pide más datos).")
         servicio = texto("servicio")
         if servicio not in SERVICIOS:
             errores.append("Indique si el bebé está internado en maternidad, neonatología o pediatría.")
@@ -1281,6 +1324,14 @@ def preparaciones():
              tipo2, ml2, forma_dos),
         )
         nueva = cur.lastrowid
+        if ind2:
+            db.execute(
+                "INSERT INTO preparaciones (fecha, hora_entrega, tipo_preparacion, dosis_ml, frecuencia, cantidad_dosis, "
+                "bebe_nombre, bebe_apellido, servicio, observaciones, usuario_id, agente2_id, agente3_id, indicado_por, "
+                "hora_primera_dosis, frecuencia_horas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (fecha, hora, ind2["tipo"], ind2["ml"], f"Cada {ind2['cada']} horas", ind2["cant"], texto("bebe_nombre"),
+                 texto("bebe_apellido"), servicio, ind2["obs"], usuario_id_actual(), *extra, texto("indicado_por"),
+                 ind2["primera"], ind2["cada"]))
         anterior = texto("reformula")
         if anterior.isdigit():
             # Nueva indicación para el mismo bebé: la preparación anterior queda cerrada con las dosis que ya se usaron.
@@ -1289,7 +1340,9 @@ def preparaciones():
             db.execute("UPDATE preparaciones SET reemplazada_por = ?, cantidad_dosis = ? WHERE id = ? AND reemplazada_por IS NULL",
                        (nueva, max(usadas, 1), int(anterior)))
         db.commit()
-        flash("Nueva indicación registrada." if anterior.isdigit() else "Preparación registrada con sus horarios.")
+        flash("Nueva indicación registrada." if anterior.isdigit() else
+              f"Se registraron 2 indicaciones para {texto('bebe_nombre')}, cada una con su dosis y sus horarios." if ind2 else
+              "Preparación registrada con sus horarios.")
         return redirect(url_for("preparaciones") + f"#prep-{nueva}")
 
     ahora = datetime.now().replace(second=0, microsecond=0)
@@ -1302,6 +1355,24 @@ def preparaciones():
         (desde,)).fetchall()
     eventos = dosis.eventos_por_toma(db, [p["id"] for p in lista])
     tarjetas = [dosis.armar_tarjeta(p, eventos, ahora) for p in lista]
+    fracciones = fraccion.por_preparaciones(db, [p["id"] for p in lista])
+    # Indicaciones activas por paciente: si hay más de una, cada tarjeta muestra "Indicación 1 de 2".
+    por_bebe = {}
+    for p in sorted(lista, key=lambda x: x["id"]):
+        por_bebe.setdefault((p["bebe_nombre"].strip().lower(), p["bebe_apellido"].strip().lower()), []).append(p["id"])
+    orden_ind = {i: (n + 1, len(ids)) for ids in por_bebe.values() if len(ids) > 1 for n, i in enumerate(ids)}
+    if orden_ind:
+        # Las indicaciones del mismo paciente van juntas y en orden (1 de 2, 2 de 2).
+        grupo = {i: ids for ids in por_bebe.values() if len(ids) > 1 for i in ids}
+        por_id, salida, puestos = {t["p"]["id"]: t for t in tarjetas}, [], set()
+        for t in tarjetas:
+            pid = t["p"]["id"]
+            if pid in puestos:
+                continue
+            for i in grupo.get(pid, [pid]):
+                if i in por_id and i not in puestos:
+                    salida.append(por_id[i]); puestos.add(i)
+        tarjetas = salida
     # Se ocultan las que vencieron hace más de un día y ya no tienen nada pendiente.
     tarjetas = [t for t in tarjetas if not (t["vencida"] and ahora - t["vence"] > timedelta(days=1) and not t["sin_usar"])]
     todas = tarjetas
@@ -1398,8 +1469,11 @@ def preparaciones():
             "devueltas": sum(1 for f in filas if f["e"]["estado"] == "devuelta"),
             "ml_devueltos": sum((f["e"]["ml"] or f["ml"]) for f in filas if f["e"]["estado"] == "devuelta"),
             "bebes": len({f["bebe"] for f in filas}),
+            "fracciones": fraccion.por_preparaciones(db, {f["e"]["preparacion_id"] for f in filas}),
         },
         JERINGA_HASTA=dosis.JERINGA_HASTA, FORMAS_DOS=dosis.FORMAS_DOS, tipo_texto=dosis.tipo_texto,
+        fracciones=fracciones, de_dosis=fraccion.de_dosis, texto_fraccion=fraccion.texto,
+        lotes_sugeridos=fraccion.lotes_sugeridos(db), orden_ind=orden_ind,
     )
 
 

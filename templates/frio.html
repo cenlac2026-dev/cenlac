@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block titulo %}Cadena de frío{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>❄️ Cadena de frío</h1>
+  <div class="mini-cifras">
+    <span><b>{{ filas | length + past | length }}</b>frascos guardados</span>
+    <span><b>{{ total_ml | ml }}</b>en total</span>
+  </div>
+</div>
+
+<section class="tarjeta" id="temperaturas">
+  <div class="fr-cab"><h2>🌡️ Registro de control de temperatura · hoy</h2>
+    <a class="boton secundario boton-chico" href="{{ url_for('frio.planilla') }}">📋 Planilla del mes</a></div>
+  <p class="nota">Controles de las 08:00, 14:00 y 19:50. Tocá un horario para cargar lo que marca el termómetro. Si está fuera de rango, se pide qué se hizo.</p>
+  <div class="fr-equipos">
+  {% for e in equipos %}
+    <div class="fr-eq fr-{{ e.clase }}">
+      <h3>{{ '🧊' if e.clase == 'freezer' else '❄️' }} {{ e.nombre }} <small>rango {{ '%g' % e.minimo }} a {{ '%g' % e.maximo }} °C</small></h3>
+      <div class="fr-turnos">
+      {% for t in turnos %}{% set c = controles.get((e.id, t)) %}{% set clave = e.id ~ '-' ~ t %}
+        <a class="fr-turno {{ ('mal' if fuera(e, c.temperatura) else 'ok') if c else 'falta' }}{{ ' abierto' if abrir == clave }}" href="{{ url_for('frio.pantalla', control=clave) }}#temperaturas">
+          <span class="fr-h">{{ t }}</span>
+          {% if c %}<b>{{ '%g' % c.temperatura }} °C</b><small>{{ c.usuario_nombre or '' }}</small>{% else %}<small>sin registrar</small>{% endif %}
+        </a>
+      {% endfor %}
+      </div>
+      {% for t in turnos if abrir == e.id ~ '-' ~ t %}{% set c = controles.get((e.id, t)) %}
+      <form method="post" action="{{ url_for('frio.control') }}" class="fr-form">
+        <input type="hidden" name="equipo_id" value="{{ e.id }}"><input type="hidden" name="turno" value="{{ t }}">
+        <p><b>{{ e.nombre }} · control de las {{ t }}</b></p>
+        <div class="grilla">
+          <label>Temperatura actual (°C) *<input name="temperatura" inputmode="decimal" required autofocus value="{{ request.args.get('t') or ('%g' % c.temperatura if c else '') }}" placeholder="{{ '-18' if e.clase == 'freezer' else '4' }}"></label>
+          <label>Mínima (°C)<input name="minima" inputmode="decimal" value="{{ '%g' % c.minima if c and c.minima is not none else '' }}"></label>
+          <label>Máxima (°C)<input name="maxima" inputmode="decimal" value="{{ '%g' % c.maxima if c and c.maxima is not none else '' }}"></label>
+        </div>
+        <div class="opciones"><span>Puerta bien cerrada:</span>
+          <label class="opcion"><input type="radio" name="puerta" value="si" {{ 'checked' if not c or c.puerta_ok }}> Sí</label>
+          <label class="opcion"><input type="radio" name="puerta" value="no" {{ 'checked' if c and not c.puerta_ok }}> No</label></div>
+        <div class="grilla">
+          <label class="ancho">Acción correctiva (obligatoria si está fuera de rango)<input name="accion" value="{{ c.accion or '' if c else '' }}" placeholder="Ej.: se cerró la puerta y se controló a los 30 min"></label>
+          <label class="ancho">Observaciones<input name="observaciones" value="{{ c.observaciones or '' if c else '' }}"></label>
+        </div>
+        <div class="acciones"><button type="submit">💾 Guardar control</button><a class="d-link" href="{{ url_for('frio.pantalla') }}#temperaturas">Cancelar</a></div>
+      </form>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  </div>
+  <details class="fr-equipos-edit" id="equipos">
+    <summary>⚙️ Equipos: cambiar nombre, rango o agregar uno nuevo</summary>
+    {% for e in todos %}
+    <form method="post" action="{{ url_for('frio.equipo') }}" class="fr-eq-form">
+      <input type="hidden" name="id" value="{{ e.id }}">
+      <label>Nombre<input name="nombre" value="{{ e.nombre }}" required maxlength="40"></label>
+      <label>Tipo<select name="clase"><option value="freezer" {{ 'selected' if e.clase == 'freezer' }}>Freezer</option><option value="heladera" {{ 'selected' if e.clase == 'heladera' }}>Heladera</option></select></label>
+      <label>Mín. °C<input name="minimo" value="{{ '%g' % e.minimo }}" inputmode="decimal" required></label>
+      <label>Máx. °C<input name="maximo" value="{{ '%g' % e.maximo }}" inputmode="decimal" required></label>
+      <label>Estantes<input type="number" name="estantes" min="1" max="10" value="{{ e.estantes }}"></label>
+      <label class="opcion"><input type="checkbox" name="baja" value="1" {{ 'checked' if not e.activo }}> Fuera de uso</label>
+      <button type="submit" class="secundario">Guardar</button>
+    </form>
+    {% endfor %}
+    <form method="post" action="{{ url_for('frio.equipo') }}" class="fr-eq-form fr-eq-nuevo">
+      <label>Nuevo equipo<input name="nombre" required maxlength="40" placeholder="Ej.: Heladera 2"></label>
+      <label>Tipo<select name="clase"><option value="heladera">Heladera</option><option value="freezer">Freezer</option></select></label>
+      <label>Mín. °C<input name="minimo" value="2" inputmode="decimal" required></label>
+      <label>Máx. °C<input name="maximo" value="8" inputmode="decimal" required></label>
+      <label>Estantes<input type="number" name="estantes" min="1" max="10" value="3"></label>
+      <button type="submit">➕ Agregar equipo</button>
+    </form>
+  </details>
+</section>
+
+<section class="tarjeta" id="almacenada">
+  <div class="fr-cab"><h2>🍼 Leche guardada</h2>
+    <div class="fr-filtro">{% for e in [''] + (equipos | map(attribute='nombre') | list) %}<a class="chip-tipo{{ ' elegido' if filtro == e }}" href="{{ url_for('frio.pantalla', equipo=e or None) }}#almacenada">{{ e or 'Todo' }}</a>{% endfor %}</div></div>
+  <p class="nota">Las donaciones se convierten en lote con «Generar lote» y pasan a <a href="{{ url_for('frio.envios') }}">🚚 Envíos</a>. La leche para su propio bebé sale del listado con «Usada».</p>
+  {% if filas or past %}
+  <div class="tabla-contenedor">
+  <table class="fr-tabla">
+    <thead><tr><th>Madre</th><th>Tipo</th><th>Fecha y hora</th><th class="num">ml</th><th>Lugar</th><th></th></tr></thead>
+    <tbody>
+    {% for x in filas %}
+      <tr>
+        <td data-l="Madre"><a href="{{ url_for('ver', madre_id=x.madre_id) }}"><b>{{ x.apellido }}, {{ x.nombre }}</b></a> <small>N° {{ x.madre_id }}</small></td>
+        <td data-l="Tipo">{% if x.modalidad == 'extraccion' %}<span class="etiqueta fr-bebe">🍼 Para su bebé</span>{% else %}<span class="etiqueta fr-don">💧 Donación</span>{% endif %}</td>
+        <td data-l="Fecha y hora" class="t">{{ x.fecha_hora[8:10] }}/{{ x.fecha_hora[5:7] }} · {{ x.fecha_hora[11:16] }}</td>
+        <td data-l="ml" class="num"><b>{{ x.cantidad_ml | ml }}</b></td>
+        <td data-l="Lugar">{{ x.ubicacion }}</td>
+        <td class="fr-acc">{% if x.modalidad == 'extraccion' %}
+          <form method="post" action="{{ url_for('frio.marcar_usada', ext_id=x.id) }}"><button type="submit" class="secundario d-chico">✓ Usada</button></form>
+          {% else %}<form method="post" action="{{ url_for('frio.generar_lote', ext_id=x.id) }}"><button type="submit" class="d-chico">📦 Generar lote</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    {% for f in past %}
+      <tr>
+        <td data-l="Madre"><b>Frasco {{ f.lote }}</b> <small>{{ f.desde }}</small></td>
+        <td data-l="Tipo"><span class="etiqueta fr-past">🏥 Pasteurizada</span></td>
+        <td data-l="Fecha y hora" class="t">vence {{ f.vence[8:10] ~ '/' ~ f.vence[5:7] ~ '/' ~ f.vence[2:4] if f.vence else '—' }}</td>
+        <td data-l="ml" class="num"><b>{{ f.ml | ml }}</b></td>
+        <td data-l="Lugar">{{ f.ubicacion or 'Freezer' }}</td>
+        <td class="fr-acc"><form method="post" action="{{ url_for('frio.salida_frasco', fid=f.id) }}"><input type="hidden" name="volver" value="{{ url_for('frio.pantalla') }}#almacenada"><button type="submit" class="secundario d-chico">✓ Usado</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="vacio">No hay leche guardada{{ ' en ' ~ filtro if filtro }}. Al cargar una extracción en la ficha de la madre, elegí «Guardar en».</p>{% endif %}
+</section>
+{% endblock %}

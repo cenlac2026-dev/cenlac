@@ -1,0 +1,21 @@
+{% extends "mama/base.html" %}
+{% block arriba %}<a href="{{ url_for('mama.salir') }}">Salir</a>{% endblock %}
+{% block contenido %}
+<h1>¡Hola, {{ c.nombre }}! 👋</h1>
+<span class="sello {{ 'ext' if modalidad == 'extraccion' }}">{{ '💧 DONANTE' if modalidad == 'donante' else '🍼 SOLO EXTRACCIÓN' }}</span>
+{% include "mama/_carrusel.html" %}
+<a class="btn" href="{{ url_for('mama.cargar') }}"><span class="ic">🍼</span><div>Cargar extracción<small>Tus frascos y cuántos ml</small></div></a>
+{% if modalidad == 'donante' %}<a class="btn" href="{{ url_for('mama.turno') }}"><span class="ic">📅</span><div>Pedir turno para donar<small>El centro te confirma día y hora</small></div></a>{% endif %}
+<a class="btn alt" href="{{ url_for('mama.consulta') }}"><span class="ic">💬</span><div>Consulta o aviso<small>Frascos para retirar, dudas</small></div></a>
+
+<div class="tarjeta"><h3>🍼 Tu leche</h3>
+  {% for x in leche %}<div class="item">{{ x.cuando | capitalize }} · {{ x.frascos_l | length }} frasco{{ 's' if x.frascos_l | length > 1 }} · {{ '%g' % x.total_ml }} ml
+    <small class="{{ 'ok' if x.recibido else 'espera' }}">{{ '✅ Recibida por ' ~ x.quien if x.recibido else '⏳ Enviada · falta que la reciban' }}</small></div>
+  {% else %}<p>Todavía no cargaste leche.</p>{% endfor %}
+</div>
+{% if consultas %}<div class="tarjeta"><h3>💬 Tus consultas</h3>
+  {% for x in consultas %}<a class="item" style="display:block;text-decoration:none;color:inherit" href="{{ url_for('mama.conversacion', kid=x.k.id) }}"><b>{{ x.k.tipo }}</b>
+    <small class="{{ 'ok' if x.ult and x.ult.de == 'centro' else 'espera' }}">{{ '🔔 Te respondió el centro' if x.ult and x.ult.de == 'centro' else '⏳ Esperando respuesta' }} · {{ x.cuando }}</small></a>{% endfor %}
+</div>{% endif %}
+{% if modalidad == 'donante' %}<div class="tarjeta">📅 {% if turno and turno.asignado %}Tu turno para donar: <b>{{ texto_turno(turno.asignado) }}</b>{% elif turno %}Turno pedido · <b>esperando que el centro confirme día y hora</b>{% else %}Sin turnos pedidos{% endif %}</div>{% endif %}
+{% endblock %}

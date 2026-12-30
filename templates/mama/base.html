@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c2185b">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block titulo %}CENLAC Mamá{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}">
+  <style>
+    :root { --lav: #d63384; --lav-o: #a61e66; --lav-c: #fde4f0; --texto: #3b2a35; --suave: #7a5a6b; --ok: #2e7d5b; --espera: #9a6a00; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: linear-gradient(160deg, #fde4f0, #f3e8ff); min-height: 100vh; }
+    .app { max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; background: #fff8fb; display: flex; flex-direction: column; box-shadow: 0 0 40px rgba(166, 30, 102, .12); }
+    .top { background: linear-gradient(120deg, #c2185b, #9c4dcc); color: #fff; padding: 16px 18px 20px; border-radius: 0 0 24px 24px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .top b { display: block; font-size: 1.1rem; } .top small { opacity: .9; }
+    .top a { color: #fff; font-size: .85rem; opacity: .9; }
+    main { flex: 1; padding: 16px; }
+    h1, h2, h3 { color: var(--lav-o); } h1 { font-size: 1.4rem; margin: 6px 0; } h2 { font-size: 1.15rem; }
+    p { color: #6b5563; line-height: 1.45; }
+    .centro { text-align: center; }
+    a { color: var(--lav-o); }
+    .btn { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 20px; padding: 14px 16px; margin: 10px 0; background: var(--lav); color: #fff; font: inherit; font-weight: 800; font-size: 1.05rem; text-decoration: none; cursor: pointer; box-shadow: 0 8px 18px rgba(214, 51, 132, .28); text-align: left; }
+    .btn small { display: block; font-weight: 600; font-size: .8rem; opacity: .9; }
+    .btn .ic { font-size: 1.6rem; }
+    .btn.alt { background: var(--lav-c); color: var(--lav-o); box-shadow: none; }
+    .btn.centrado { justify-content: center; text-align: center; flex-direction: column; gap: 0; }
+    .tarjeta { background: #fff; border-radius: 18px; padding: 12px 14px; margin-top: 12px; box-shadow: 0 4px 14px rgba(166, 30, 102, .08); }
+    .tarjeta h3 { margin: 0 0 6px; font-size: 1rem; }
+    label { display: block; font-size: .85rem; font-weight: 700; color: #7a5a6b; margin-top: 10px; }
+    input, textarea, select { width: 100%; font: inherit; font-size: 1rem; padding: 11px 13px; border-radius: 14px; border: 1.5px solid #f0cfe0; background: #fffdf8; margin-top: 4px; color: var(--texto); }
+    input:focus, textarea:focus { outline: 2px solid var(--lav); border-color: transparent; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .chips label { margin: 0; }
+    .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .chips span { display: inline-block; padding: 9px 14px; border-radius: 999px; background: #fff; border: 1.5px solid #f0cfe0; font-weight: 700; color: var(--lav-o); cursor: pointer; }
+    .chips input:checked + span { background: var(--lav); border-color: var(--lav); color: #fff; }
+    .chips input:focus-visible + span { outline: 2px solid var(--lav-o); }
+    .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+    .check input { width: auto; margin-top: 3px; }
+    .aviso { border-radius: 14px; padding: 9px 12px; margin: 8px 0; font-weight: 700; font-size: .92rem; background: #e9f8ef; color: var(--ok); }
+    .aviso.error { background: #fdeeed; color: #b3261e; }
+    .volver { display: inline-block; margin-bottom: 4px; font-weight: 700; text-decoration: none; }
+    .sello { display: inline-block; font-size: .72rem; font-weight: 800; letter-spacing: .03em; padding: 2px 8px; border-radius: 999px; background: #e3f1fb; color: #1f5f8b; }
+    .sello.ext { background: #fdeaf3; color: #a61e66; }
+    .ok { color: var(--ok); font-weight: 800; } .espera { color: var(--espera); font-weight: 800; }
+    .item { padding: 8px 0; border-top: 1px solid #f6e3ec; } .item:first-of-type { border-top: 0; }
+    .item small { display: block; font-size: .8rem; }
+    .fam { max-width: 260px; margin: 0 auto; display: block; }
+    .fam svg { width: 100%; height: auto; }
+    .car { position: relative; overflow: hidden; border-radius: 20px; margin: 12px 0; }
+    .car-tr { display: flex; transition: transform .5s ease; }
+    .car-sl { flex: 0 0 100%; color: #fff; padding: 16px 16px 26px; display: flex; gap: 12px; align-items: center; min-height: 130px; }
+    .car-sl .ic { font-size: 2.4rem; flex: 0 0 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .25); display: grid; place-items: center; }
+    .car-sl .t { display: block; font-size: 1.1rem; font-weight: 800; margin-bottom: 4px; }
+    .car-sl p { color: #fff; margin: 0; font-size: .9rem; }
+    .car-dots { position: absolute; bottom: 8px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+    .car-dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; padding: 0; background: rgba(255, 255, 255, .55); cursor: pointer; }
+    .car-dots button.si { width: 20px; background: #fff; }
+    footer { text-align: center; font-size: .75rem; color: var(--suave); padding: 12px; }
+    @media (prefers-reduced-motion: reduce) { .car-tr { transition: none; } }
+  </style>
+  {% block cabeza %}{% endblock %}
+</head>
+<body>
+  <div class="app">
+    <header class="top"><div><b>CENLAC Mamá</b><small>Centro de Lactancia N° 10</small></div>{% block arriba %}{% endblock %}</header>
+    <main>
+      {% with mensajes = get_flashed_messages(with_categories=true) %}{% for cat, m in mensajes %}<div class="aviso {{ 'error' if cat == 'error' }}" role="status">{{ m }}</div>{% endfor %}{% endwith %}
+      {% block contenido %}{% endblock %}
+    </main>
+    <footer>Centro de Lactancia N° 10 · todos los días de 07 a 20 h</footer>
+  </div>
+</body>
+</html>

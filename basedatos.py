@@ -36,7 +36,9 @@ else:
     ErrorIntegridad = (sqlite3.IntegrityError,)
 
 # Tablas con columna id autoincremental: al insertar se devuelve el id nuevo.
-_CON_ID = {"madres", "bebes", "controles_bebe", "padres", "extracciones", "actividades", "preparaciones", "usuarios", "novedades", "mensajes", "entregas_dosis"}
+_CON_ID = {"madres", "bebes", "controles_bebe", "padres", "extracciones", "actividades", "preparaciones", "usuarios", "novedades", "mensajes", "entregas_dosis",
+           "fracciones_dosis", "equipos_frio", "controles_temperatura", "lotes_envio", "llegadas_pasteurizada", "frascos_pasteurizados",
+           "cuentas_madres", "portal_leche", "portal_turnos", "portal_consultas", "portal_mensajes"}
 
 
 class Fila(tuple):
