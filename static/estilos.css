@@ -784,3 +784,48 @@ button.ed-serie.on i { opacity: 1; }
 .ix-bloque { margin-top: 10px; }
 .ix-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .ix-et { background: #efe9ff; color: #5b3fb8; border: 1px solid #c9b8f5; }
+
+/* Cadena de frío, envíos y recepción (30/12). */
+.fr-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fr-cab h2 { margin: 0; }
+.fr-equipos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 10px; }
+.fr-eq { background: #f7f9fd; border-radius: 16px; padding: 12px 14px; }
+.fr-eq.fr-freezer { background: #eef5fb; }
+.fr-eq h3 { margin: 0 0 8px; }
+.fr-eq h3 small { font-weight: 400; color: var(--texto-suave, #6b6385); font-size: .8rem; }
+.fr-turnos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fr-turno { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 14px; background: #fff; border: 2px solid #e4def3; text-decoration: none; color: var(--texto); }
+.fr-turno .fr-h { font-weight: 800; }
+.fr-turno small { font-size: .72rem; color: var(--texto-suave, #6b6385); }
+.fr-turno.ok { border-color: #8fd0a8; background: #effaf3; }
+.fr-turno.mal { border-color: #e48a82; background: #fdeeed; }
+.fr-turno.abierto { box-shadow: 0 0 0 3px #b9a4f0; }
+.fr-form { margin-top: 10px; background: #fff; border-radius: 14px; padding: 10px 12px; }
+.fr-equipos-edit { margin-top: 14px; }
+.fr-equipos-edit summary { cursor: pointer; font-weight: 700; color: #5b3fb8; }
+.fr-eq-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee; }
+.fr-eq-form label { flex: 1 1 110px; }
+.fr-filtro { display: flex; gap: 6px; flex-wrap: wrap; }
+.fr-filtro a { text-decoration: none; }
+.fr-don { background: #e3f1fb; color: #1f5f8b; }
+.fr-bebe { background: #fdeaf3; color: #a61e66; }
+.fr-past { background: #efe9ff; color: #5b3fb8; }
+.fr-acc form { display: inline; }
+.fr-acc small { display: block; color: var(--texto-suave, #6b6385); font-size: .75rem; }
+.fr-planilla th, .fr-planilla td { text-align: center; padding: 4px 6px; }
+.fr-planilla tr.hoy td { background: #f6f2ff; }
+.fr-p.mal { background: #fdeeed; color: #b3261e; font-weight: 800; }
+.fr-p.falta { color: #c9a227; }
+.en-qr svg { width: 74px; height: 74px; display: block; }
+.en-cod { font-family: ui-monospace, monospace; display: block; }
+.en-tabla tr.enviado { opacity: .7; }
+.en-ok { color: #2e7d5b; font-weight: 800; }
+.en-formatos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.en-formatos .boton { display: flex; flex-direction: column; text-align: center; padding: 14px; }
+.en-formatos small { font-weight: 400; opacity: .85; }
+.rc-frasco { background: #f7f5fd; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.rc-cab { display: flex; justify-content: space-between; }
+tr.vencido td { background: #fdeeed; }
+.rc-llegadas { padding-left: 18px; color: var(--texto-suave, #6b6385); }
+.ext-guardado { color: #1f5f8b; font-weight: 700; }
+@media print { .no-imprimir, header, nav { display: none !important; } }

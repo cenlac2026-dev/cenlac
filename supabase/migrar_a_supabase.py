@@ -19,7 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import basedatos  # noqa: E402
 
 TABLAS = ["usuarios", "madres", "bebes", "padres", "controles_bebe", "extracciones", "actividades", "preparaciones",
-          "entregas_dosis", "mensajes", "novedades", "fracciones_dosis"]
+          "entregas_dosis", "mensajes", "novedades", "fracciones_dosis", "equipos_frio",
+          "controles_temperatura", "lotes_envio", "llegadas_pasteurizada", "frascos_pasteurizados"]
 
 
 def main():

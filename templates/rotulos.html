@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rótulos de envío · {{ 'Tiquetera' if formato == 'tiquetera' else 'Hoja A4' }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: "Nunito", system-ui, sans-serif; color: #2b2440; background: #f3f0fa; }
+    .barra { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .barra button, .barra a { background: #8f78d0; color: #fff; border: 0; border-radius: 999px; padding: 9px 18px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; }
+    .barra a { background: #e3dcf5; color: #5a45a8; }
+    .nota { text-align: center; color: #6b6385; font-size: .85rem; }
+    .hoja { background: #fff; margin: 0 auto; box-shadow: 0 6px 20px rgba(60, 40, 110, .15); }
+    .a4 .hoja { width: 210mm; min-height: 297mm; padding: 10mm 15mm; display: grid; grid-template-columns: repeat(4, 45mm); grid-auto-rows: 25mm; gap: 2mm 0; justify-content: space-between; align-content: start; }
+    .tiq .hoja { width: 45mm; background: none; box-shadow: none; display: flex; flex-direction: column; gap: 4mm; }
+    .rot { width: 45mm; height: 25mm; border: 1px dashed #b9add9; display: grid; grid-template-columns: 21mm 1fr; gap: 1mm; align-items: center; padding: 1.5mm; overflow: hidden; background: #fff; }
+    .rot svg { width: 21mm; height: 21mm; display: block; }
+    .d { display: flex; flex-direction: column; gap: .3mm; font-size: 5.6pt; line-height: 1.12; min-width: 0; }
+    .d b { font-size: 6.4pt; overflow-wrap: anywhere; }
+    .d .ml { font-size: 9pt; font-weight: 800; }
+    .d .t { font-size: 5pt; color: #6b6385; text-transform: uppercase; font-weight: 700; }
+    @media print {
+      body { padding: 0; background: #fff; }
+      .barra, .nota { display: none; }
+      .hoja { box-shadow: none; }
+      .rot { border-color: #ddd; }
+      .tiq .hoja { gap: 0; }
+      .tiq .rot { page-break-after: always; border: 0; }
+      {% if formato == 'tiquetera' %}@page { size: 45mm 25mm; margin: 0; }{% else %}@page { size: A4; margin: 0; }{% endif %}
+    }
+  </style>
+</head>
+<body class="{{ 'tiq' if formato == 'tiquetera' else 'a4' }}">
+  <div class="barra">
+    <button type="button" onclick="window.print()">🖨️ Imprimir {{ lotes | length }} rótulo{{ 's' if lotes | length != 1 }}</button>
+    <a href="{{ url_for('frio.rotulos', formato='a4' if formato == 'tiquetera' else 'tiquetera') }}">Cambiar a {{ 'hoja A4' if formato == 'tiquetera' else 'tiquetera' }}</a>
+    <a href="{{ url_for('frio.envios') }}">← Volver a Envíos</a>
+  </div>
+  <p class="nota">{{ 'Tiquetera: un rótulo de 4,5 × 2,5 cm por etiqueta.' if formato == 'tiquetera' else 'Hoja A4: 40 rótulos de 4,5 × 2,5 cm (4 columnas × 10 filas). Imprimir al 100 %, sin ajustar a la página.' }}</p>
+  {% if not lotes %}<p class="nota">No hay lotes pendientes de envío.</p>{% endif %}
+  {% for grupo in lotes | batch(40 if formato == 'a4' else 100000) %}
+  <div class="hoja">
+    {% for l in grupo %}
+    <div class="rot">{{ qrs[l.id] | safe }}
+      <div class="d"><span class="t">CENLAC N° 10 · Lote</span><b>{{ l.codigo }}</b><span>{{ l.apellido }}, {{ l.nombre }} · N° {{ l.madre_id }}</span>
+        <span>{{ l.fecha_hora[8:10] ~ '/' ~ l.fecha_hora[5:7] ~ '/' ~ l.fecha_hora[2:4] ~ ' ' ~ l.fecha_hora[11:16] if l.fecha_hora else '' }}</span><span class="ml">{{ '%g' % (l.ml or 0) }} ml</span></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</body>
+</html>

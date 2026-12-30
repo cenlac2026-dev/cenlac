@@ -171,6 +171,13 @@
         <label class="opcion leche-{{ k }}"><input type="radio" name="tipo_leche" value="{{ k }}"> {{ v }}</label>
       {% endfor %}
     </div>
+    <div class="opciones ext-frio">
+      <span>Se extrajo:</span>
+      {% for k, v in LUGARES.items() %}<label class="opcion"><input type="radio" name="lugar_extraccion" value="{{ k }}" {{ 'checked' if loop.first }}> {{ v }}</label>{% endfor %}
+    </div>
+    <div class="grilla ext-frio">
+      <label>Guardar en (Cadena de frío)<select name="ubicacion"><option value="">No se guarda</option>{% for v, txt in ubicaciones %}<option value="{{ v }}" {{ 'selected' if loop.first and madre.modalidad != 'extraccion' }}>{{ txt }}</option>{% endfor %}</select></label>
+    </div>
     <div class="grilla">
       <label class="ancho">Características de la leche<input name="caracteristicas" id="ext-caract" placeholder="Color, aspecto, olor, presencia de sangre, etc."></label>
     </div>
@@ -192,7 +199,7 @@
           <td>{{ TIPOS_REGISTRO[r.tipo] }}</td>
           <td class="num">{{ r.cantidad_ml | ml }}</td>
           <td>{% if r.tipo_leche %}<span class="etiqueta leche-{{ r.tipo_leche }}">{{ TIPOS_LECHE[r.tipo_leche] }}</span>{% endif %}</td>
-          <td>{{ r.caracteristicas or '' }}</td>
+          <td>{{ r.caracteristicas or '' }}{% if r.ubicacion %}<br><small class="ext-guardado">{% if r.lote_envio_id %}🚚 En lote de envío{% elif r.salida %}✓ Ya no está guardada{% else %}❄️ Guardada en {{ r.ubicacion }}{% endif %}</small>{% endif %}</td>
           <td class="num">
             <a class="boton-qr" href="{{ url_for('etiqueta_extraccion', ext_id=r.id) }}" target="_blank" rel="noopener" title="Etiqueta con código QR">🏷️ QR</a>
             {% if puede('editar') %}<form method="post" action="{{ url_for('eliminar_extraccion', ext_id=r.id) }}" class="en-linea p-editar">

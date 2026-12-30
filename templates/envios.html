@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Envíos{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>🚚 Envíos</h1>
+  <div class="mini-cifras"><span><b>{{ pendientes }}</b>lotes listos para enviar</span></div>
+</div>
+<section class="tarjeta">
+  <div class="fr-cab"><h2>📦 Lotes</h2>
+    <button type="button" class="boton-chico" id="btn-rotulos">🖨️ Imprimir rótulos</button></div>
+  <p class="nota">Cada lote es un frasco de leche cruda donada. El centro no pasteuriza: se envía al <b>{{ destino }}</b>. El QR del rótulo lleva el N° de lote, la donante, la fecha y hora de extracción, los ml y dónde estaba guardado.</p>
+  {% if lotes %}
+  <div class="tabla-contenedor">
+  <table class="en-tabla">
+    <thead><tr><th>QR</th><th>Lote</th><th>Madre</th><th class="num">ml</th><th></th></tr></thead>
+    <tbody>
+    {% for l in lotes %}
+      <tr id="lote-{{ l.id }}"{{ ' class="enviado"' if l.enviado }}>
+        <td class="en-qr">{{ qrs[l.id] | safe }}</td>
+        <td data-l="Lote"><b class="en-cod">{{ l.codigo }}</b><small>{{ l.ubicacion or '' }}</small></td>
+        <td data-l="Madre">{% if l.madre_id %}<a href="{{ url_for('ver', madre_id=l.madre_id) }}">{{ l.apellido }}, {{ l.nombre }}</a> <small>N° {{ l.madre_id }}</small>{% endif %}</td>
+        <td data-l="ml" class="num"><b>{{ l.ml | ml }}</b></td>
+        <td class="fr-acc">{% if l.enviado %}<span class="en-ok">✓ Enviado {{ l.enviado[8:10] }}/{{ l.enviado[5:7] }} {{ l.enviado[11:16] }}</span><small>{{ l.envio_nombre or '' }} · {{ l.destino }}</small>
+          {% else %}<form method="post" action="{{ url_for('frio.registrar_envio', lote_id=l.id) }}"><button type="submit" class="d-chico">🚚 Registrar envío</button></form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="vacio">Todavía no hay lotes. Se generan desde <a href="{{ url_for('frio.pantalla') }}#almacenada">❄️ Cadena de frío</a> con «Generar lote».</p>{% endif %}
+</section>
+
+<dialog class="fx-dlg" id="dlg-rotulos" aria-labelledby="rot-tit">
+  <div class="fx-cab"><h2 id="rot-tit">🖨️ Imprimir rótulos</h2><button type="button" class="d-link fx-x" onclick="this.closest('dialog').close()" aria-label="Cerrar">✕</button></div>
+  <p class="nota">Cada rótulo mide 4,5 × 2,5 cm. Se imprimen los lotes que todavía no se enviaron ({{ pendientes }}).</p>
+  <div class="en-formatos">
+    <a class="boton" href="{{ url_for('frio.rotulos', formato='tiquetera') }}" target="_blank" rel="noopener">🏷️ Tiquetera<small>un rótulo por etiqueta</small></a>
+    <a class="boton secundario" href="{{ url_for('frio.rotulos', formato='a4') }}" target="_blank" rel="noopener">📄 Hoja A4<small>40 rótulos por hoja (4 × 10)</small></a>
+  </div>
+</dialog>
+<script>
+  document.getElementById('btn-rotulos').addEventListener('click', function () { var d = document.getElementById('dlg-rotulos'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
+</script>
+{% endblock %}

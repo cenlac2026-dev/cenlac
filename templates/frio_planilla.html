@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Planilla de temperaturas{% endblock %}
+{% block contenido %}
+<div class="encabezado">
+  <h1>📋 Planilla de temperaturas · {{ ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][mes.month - 1] }} {{ mes.year }}</h1>
+  <div class="acciones no-imprimir">
+    <a class="boton secundario boton-chico" href="{{ url_for('frio.planilla', mes=anterior) }}">← Mes anterior</a>
+    <a class="boton secundario boton-chico" href="{{ url_for('frio.planilla', mes=siguiente) }}">Mes siguiente →</a>
+    <button type="button" class="boton-chico" onclick="window.print()">🖨️ Imprimir</button>
+    <a class="d-link" href="{{ url_for('frio.pantalla') }}">Volver a Cadena de frío</a>
+  </div>
+</div>
+<section class="tarjeta">
+  <p class="nota">°C de cada control. <span class="fr-p mal">rojo</span> = fuera de rango · <span class="fr-p falta">—</span> = no se registró.</p>
+  <div class="tabla-contenedor">
+  <table class="fr-planilla">
+    <thead>
+      <tr><th rowspan="2">Día</th>{% for e in equipos %}<th colspan="{{ turnos | length }}">{{ e.nombre }} <small>{{ '%g' % e.minimo }} a {{ '%g' % e.maximo }} °C</small></th>{% endfor %}</tr>
+      <tr>{% for e in equipos %}{% for t in turnos %}<th>{{ t }}</th>{% endfor %}{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {% for d in dias %}<tr{{ ' class="hoy"' if d == hoy }}>
+      <td class="t"><b>{{ d.day }}</b> <small>{{ ['lun','mar','mié','jue','vie','sáb','dom'][d.weekday()] }}</small></td>
+      {% for e in equipos %}{% for t in turnos %}{% set c = datos.get((e.id, d.isoformat(), t)) %}
+        <td class="num fr-p {{ ('mal' if fuera(e, c.temperatura) else '') if c else ('falta' if d <= hoy else '') }}" title="{{ c.accion or '' if c else '' }}">{{ '%g' % c.temperatura if c else ('—' if d <= hoy else '') }}</td>
+      {% endfor %}{% endfor %}
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -124,8 +124,10 @@ def texto(filas):
 
 def lotes_sugeridos(db):
     """N° de lote ya usados (los más recientes primero), para elegir de la lista."""
+    import frio  # los frascos pasteurizados en stock van primero
+    stock = [l for l, _, _ in frio.lotes_pasteurizados(db)]
     filas = db.execute("SELECT lote FROM fracciones_dosis WHERE lote IS NOT NULL GROUP BY lote ORDER BY MAX(id) DESC LIMIT 40").fetchall()
-    return [f[0] for f in filas]
+    return list(dict.fromkeys(stock + [f[0] for f in filas]))
 
 
 @bp.route("/preparaciones/<int:prep_id>/fraccion", methods=["POST"])

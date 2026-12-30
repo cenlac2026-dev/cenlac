@@ -24,6 +24,7 @@ import dosis
 import envivo
 import estadisticas_dosis
 import fraccion
+import frio
 import mensajes
 import resguardo
 import usuarios
@@ -232,6 +233,7 @@ usuarios.iniciar(app, get_db)
 envivo.iniciar(app, get_db)
 mensajes.iniciar(app, get_db, lambda: usuario_id_actual())
 fraccion.iniciar(app, get_db, lambda: usuario_id_actual())
+frio.iniciar(app, get_db, lambda: usuario_id_actual())
 
 
 @app.errorhandler(403)
@@ -324,6 +326,7 @@ def init_db(ruta=None):
         db.executescript(envivo.ESQUEMA_SQLITE)
         db.executescript(mensajes.ESQUEMA_SQLITE)
         db.executescript(fraccion.ESQUEMA_SQLITE)
+        frio.migrar_sqlite(db)
         # Bases anteriores: la tabla de actividades no admitía "salida" ni envío/recepción de leche (restricción CHECK).
         # Se rehace conservando los datos.
         sql_act = db.execute("SELECT sql FROM sqlite_master WHERE name = 'actividades'").fetchone()[0]
@@ -898,6 +901,7 @@ def ver(madre_id):
         crec=resumen_crecimiento(get_db(), bebes), SEXOS=crecimiento.SEXOS,
         etiqueta_nueva=etiqueta_de_madre(request.args.get("etiqueta", type=int), madre_id),
         hoy=ahora.strftime("%Y-%m-%d"), ahora=ahora.strftime("%H:%M"),
+        ubicaciones=frio.opciones_ubicacion(get_db()), LUGARES=frio.LUGARES,
     )
 
 
@@ -926,6 +930,9 @@ def nueva_extraccion(madre_id):
         errores.append("La cantidad debe ser un número de mililitros (0 a 2000).")
     if tipo == "extraccion" and not cantidad:
         errores.append("Indique la cantidad extraída en mililitros.")
+    # Dónde se extrajo (para el N° de lote: CRLH o DOM) y dónde se guarda el frasco (Cadena de frío).
+    lugar_ext = f.get("lugar_extraccion") if f.get("lugar_extraccion") in frio.LUGARES else None
+    ubicacion = (f.get("ubicacion") or "").strip()[:60] or None if tipo == "extraccion" else None
     extra, errores_extra = leer_agentes_extra(get_db(), f)
     errores += errores_extra
     if errores:
@@ -935,9 +942,9 @@ def nueva_extraccion(madre_id):
         db = get_db()
         cur = db.execute(
             "INSERT INTO extracciones (madre_id, fecha_hora, tipo, cantidad_ml, tipo_leche, caracteristicas, usuario_id, "
-            "agente2_id, agente3_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "agente2_id, agente3_id, lugar_extraccion, ubicacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (madre_id, fecha_hora, tipo, cantidad_ml, tipo_leche, (f.get("caracteristicas") or "").strip(),
-             usuario_id_actual(), *extra),
+             usuario_id_actual(), *extra, lugar_ext, ubicacion),
         )
         db.commit()
         flash(f"{TIPOS_REGISTRO[tipo]} registrada. Ya está lista su etiqueta con código QR.")
