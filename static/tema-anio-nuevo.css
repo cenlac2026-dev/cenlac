@@ -1,0 +1,138 @@
+/* Tema festivo "Feliz Año 2027". Se carga solo entre las fechas de app.py (TEMA_ANIO_NUEVO_DESDE/HASTA);
+   fuera de ellas la app usa sus colores de siempre. No toca los colores de aviso y estado
+   (peligro, vencida, riesgo, entregada): esos siguen iguales para que se lean como siempre. */
+body.anio-nuevo {
+  --fondo: #f6f5fc; --texto: #2b2d4a; --suave: #66678a; --borde: #e3e1f2;
+  --rosa: #3a3f9a; --rosa-oscuro: #262b78; --rosa-claro: #ecebfa;
+  --menta: #d9b54a; --menta-claro: #fbf4dc; --celeste-oscuro: #6b5208;
+  --durazno: #fff1c7; --crema: #fffdf7;
+  --sombra: 0 8px 24px rgba(38, 43, 120, .12);
+  --dorado: #d4a72c; --dorado-claro: #f5d77a;
+  background-color: var(--fondo);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke-linecap='round' stroke-width='3'%3E%3Cg stroke='%23d4a72c' opacity='.22' transform='translate(90 90)'%3E%3Cpath d='M0-18V-40M0 18V40M-18 0H-40M18 0H40M13-13L28-28M-13 13L-28 28M13 13L28 28M-13-13L-28-28'/%3E%3C/g%3E%3Cg stroke='%233a3f9a' opacity='.14' transform='translate(310 250)'%3E%3Cpath d='M0-14V-32M0 14V32M-14 0H-32M14 0H32M10-10L22-22M-10 10L-22 22M10 10L22 22M-10-10L-22-22'/%3E%3C/g%3E%3Cg stroke='%23c2185b' opacity='.12' transform='translate(120 330)'%3E%3Cpath d='M0-10V-22M0 10V22M-10 0H-22M10 0H22M7-7L15-15M-7 7L-15 15M7 7L15 15M-7-7L-15-15'/%3E%3C/g%3E%3C/g%3E%3Cg opacity='.35'%3E%3Ccircle cx='240' cy='60' r='3' fill='%23d4a72c'/%3E%3Ccircle cx='370' cy='120' r='2.5' fill='%233a3f9a'/%3E%3Ccircle cx='40' cy='220' r='2.5' fill='%23c2185b'/%3E%3Ccircle cx='220' cy='190' r='2' fill='%23d4a72c'/%3E%3Crect x='300' y='370' width='8' height='3' rx='1.5' fill='%23d4a72c' transform='rotate(30 304 371)'/%3E%3Crect x='30' y='40' width='8' height='3' rx='1.5' fill='%233a3f9a' transform='rotate(-25 34 41)'/%3E%3Crect x='200' y='300' width='8' height='3' rx='1.5' fill='%23c2185b' transform='rotate(60 204 301)'/%3E%3C/g%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+/* Barra de arriba: cielo de noche con fuegos artificiales dorados */
+body.anio-nuevo .barra { background: linear-gradient(120deg, #16204a 0%, #2a2f6e 55%, #3b2f70 100%); }
+body.anio-nuevo .barra .nubes svg { fill: rgba(245, 215, 122, .0); }
+body.anio-nuevo .barra .estrella { fill: var(--dorado-claro); }
+body.anio-nuevo .barra::before, body.anio-nuevo .barra::after {
+  content: ""; position: absolute; pointer-events: none; z-index: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 50% 0 / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 50% 100% / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 0 50% / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 100% 50% / 6px 6px no-repeat,
+    radial-gradient(circle, #ff9ec4 0 2.5px, transparent 3.5px) 15% 15% / 5px 5px no-repeat,
+    radial-gradient(circle, #ff9ec4 0 2.5px, transparent 3.5px) 85% 15% / 5px 5px no-repeat,
+    radial-gradient(circle, #9fd0ee 0 2.5px, transparent 3.5px) 15% 85% / 5px 5px no-repeat,
+    radial-gradient(circle, #9fd0ee 0 2.5px, transparent 3.5px) 85% 85% / 5px 5px no-repeat;
+  animation: chispa 3.2s ease-out infinite;
+}
+body.anio-nuevo .barra::before { width: 70px; height: 70px; left: 30%; top: 6px; }
+body.anio-nuevo .barra::after { width: 54px; height: 54px; left: 62%; top: 2px; animation-delay: 1.6s; }
+@keyframes chispa { 0% { transform: scale(.2); opacity: 0; } 25% { opacity: 1; } 70% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.15); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body.anio-nuevo .barra::before, body.anio-nuevo .barra::after { animation: none; opacity: .8; } }
+body.anio-nuevo .barra > .marca, body.anio-nuevo .barra > nav, body.anio-nuevo .barra > .sesion { position: relative; z-index: 1; }
+body.anio-nuevo .barra nav a.activo { background: var(--dorado-claro); color: #16204a; }
+body.anio-nuevo .marca img { box-shadow: 0 0 0 3px var(--dorado), 0 3px 10px rgba(0,0,0,.25); }
+
+/* Cartel de saludo */
+body.anio-nuevo .saludo-anio-nuevo {
+  display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  background: linear-gradient(120deg, #16204a, #3b2f70); color: #fff; border-radius: 22px;
+  padding: 14px 20px; margin-bottom: 18px; box-shadow: var(--sombra); border: 2px solid var(--dorado);
+}
+body.anio-nuevo .saludo-anio-nuevo strong { display: block; font-family: var(--titulos); font-size: 1.6rem; line-height: 1.1;
+  background: linear-gradient(90deg, #f5d77a, #fff3c4, #d4a72c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body.anio-nuevo .saludo-anio-nuevo small { display: block; opacity: .9; font-size: .9rem; margin-top: 2px; }
+body.anio-nuevo .saludo-anio-nuevo .brindis { font-size: 1.8rem; }
+@media (max-width: 600px) {
+  body.anio-nuevo .saludo-anio-nuevo { padding: 12px 14px; gap: 8px; }
+  body.anio-nuevo .saludo-anio-nuevo strong { font-size: 1.3rem; }
+  body.anio-nuevo .saludo-anio-nuevo .brindis { font-size: 1.3rem; }
+}
+
+/* Detalles: encabezados de tabla, leyendas y botones con toque dorado */
+body.anio-nuevo th { background: #efeefa; }
+body.anio-nuevo legend { box-shadow: inset 0 -2px 0 var(--dorado-claro); }
+body.anio-nuevo button, body.anio-nuevo .boton { box-shadow: 0 4px 14px rgba(38,43,120,.28); }
+body.anio-nuevo button.secundario { color: #6b5208; }
+body.anio-nuevo .bienvenida { background: linear-gradient(120deg, #ecebfa, #fff1c7); }
+body.anio-nuevo .pie .corazon { color: var(--dorado); }
+@media (max-width: 700px) {
+  body.anio-nuevo .barra::before { width: 44px; height: 44px; left: auto; right: 10px; top: 4px; }
+  body.anio-nuevo .barra::after { display: none; }
+}
+
+/* ---------- Más adornos festivos ---------- */
+/* Número 2027 grande y dorado dentro del cartel */
+body.anio-nuevo .saludo-anio-nuevo { position: relative; overflow: hidden; }
+body.anio-nuevo .saludo-anio-nuevo .anio-grande { display: block; font-family: var(--titulos); font-weight: 700; font-size: 3rem; line-height: 1; letter-spacing: .08em;
+  background: linear-gradient(180deg, #fff6d0 0%, #f5d77a 45%, #c8921a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(245, 215, 122, .45)); }
+body.anio-nuevo .saludo-anio-nuevo .deseos { display: block; margin-top: 6px; font-size: .85rem; font-weight: 700; color: var(--dorado-claro); letter-spacing: .02em; }
+body.anio-nuevo .saludo-anio-nuevo .brindis { animation: brinco 2.4s ease-in-out infinite; display: inline-block; }
+body.anio-nuevo .saludo-anio-nuevo .brindis:last-child { animation-delay: 1.2s; }
+@keyframes brinco { 0%, 100% { transform: rotate(-8deg) translateY(0); } 50% { transform: rotate(8deg) translateY(-4px); } }
+/* Destellos que titilan dentro del cartel */
+body.anio-nuevo .saludo-anio-nuevo::before, body.anio-nuevo .saludo-anio-nuevo::after { content: "✦"; position: absolute; color: var(--dorado-claro); animation: titila 2s ease-in-out infinite; }
+body.anio-nuevo .saludo-anio-nuevo::before { left: 18%; top: 14px; font-size: 1rem; }
+body.anio-nuevo .saludo-anio-nuevo::after { right: 20%; bottom: 14px; font-size: .8rem; animation-delay: 1s; }
+@keyframes titila { 0%, 100% { opacity: .2; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.2); } }
+
+/* Guirnalda de banderines arriba del cartel */
+body.anio-nuevo .guirnalda { display: flex; justify-content: space-between; margin: -14px 6px 6px; height: 26px; position: relative; }
+body.anio-nuevo .guirnalda::before { content: ""; position: absolute; left: 0; right: 0; top: 0; border-top: 2px solid #c8921a; border-radius: 50%; height: 10px; }
+body.anio-nuevo .guirnalda i { width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 22px solid var(--dorado); position: relative; top: 2px;
+  animation: hamaca 3s ease-in-out infinite; transform-origin: top center; }
+body.anio-nuevo .guirnalda i:nth-child(4n+2) { border-top-color: #3a3f9a; animation-delay: .4s; }
+body.anio-nuevo .guirnalda i:nth-child(4n+3) { border-top-color: #e2588f; animation-delay: .8s; }
+body.anio-nuevo .guirnalda i:nth-child(4n) { border-top-color: #5fb3e0; animation-delay: 1.2s; }
+@keyframes hamaca { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+/* Confeti que cae al abrir la pantalla (tres pasadas y se detiene, para no distraer) */
+body.anio-nuevo .confeti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 20; }
+body.anio-nuevo .confeti i { position: absolute; top: -20px; width: 8px; height: 14px; border-radius: 2px; background: var(--dorado); opacity: 0;
+  animation: cae 6s linear 3 forwards; }
+body.anio-nuevo .confeti i:nth-child(3n) { background: #3a3f9a; width: 7px; height: 7px; border-radius: 50%; }
+body.anio-nuevo .confeti i:nth-child(3n+1) { background: #e2588f; }
+body.anio-nuevo .confeti i:nth-child(4n) { background: #5fb3e0; }
+body.anio-nuevo .confeti i:nth-child(5n) { background: #f5d77a; }
+@keyframes cae { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 8% { opacity: .95; } 90% { opacity: .9; } 100% { transform: translate(40px, 105vh) rotate(540deg); opacity: 0; } }
+body.anio-nuevo .confeti i:nth-child(1) { left: 1.4%; animation-delay: 0.8s; animation-duration: 7.0s; }
+body.anio-nuevo .confeti i:nth-child(2) { left: 4.5%; animation-delay: 2.7s; animation-duration: 6.1s; }
+body.anio-nuevo .confeti i:nth-child(3) { left: 8.6%; animation-delay: 2.5s; animation-duration: 5.1s; }
+body.anio-nuevo .confeti i:nth-child(4) { left: 14.3%; animation-delay: 0.3s; animation-duration: 5.3s; }
+body.anio-nuevo .confeti i:nth-child(5) { left: 18.4%; animation-delay: 4.1s; animation-duration: 5.4s; }
+body.anio-nuevo .confeti i:nth-child(6) { left: 21.8%; animation-delay: 3.1s; animation-duration: 7.8s; }
+body.anio-nuevo .confeti i:nth-child(7) { left: 27.4%; animation-delay: 2.0s; animation-duration: 7.9s; }
+body.anio-nuevo .confeti i:nth-child(8) { left: 29.4%; animation-delay: 4.3s; animation-duration: 5.9s; }
+body.anio-nuevo .confeti i:nth-child(9) { left: 34.0%; animation-delay: 0.6s; animation-duration: 5.9s; }
+body.anio-nuevo .confeti i:nth-child(10) { left: 40.8%; animation-delay: 0.9s; animation-duration: 6.7s; }
+body.anio-nuevo .confeti i:nth-child(11) { left: 44.3%; animation-delay: 1.9s; animation-duration: 6.6s; }
+body.anio-nuevo .confeti i:nth-child(12) { left: 46.2%; animation-delay: 0.3s; animation-duration: 5.6s; }
+body.anio-nuevo .confeti i:nth-child(13) { left: 52.8%; animation-delay: 2.1s; animation-duration: 5.9s; }
+body.anio-nuevo .confeti i:nth-child(14) { left: 56.6%; animation-delay: 2.3s; animation-duration: 5.9s; }
+body.anio-nuevo .confeti i:nth-child(15) { left: 61.6%; animation-delay: 3.5s; animation-duration: 5.7s; }
+body.anio-nuevo .confeti i:nth-child(16) { left: 64.9%; animation-delay: 2.6s; animation-duration: 7.6s; }
+body.anio-nuevo .confeti i:nth-child(17) { left: 69.7%; animation-delay: 1.4s; animation-duration: 7.9s; }
+body.anio-nuevo .confeti i:nth-child(18) { left: 71.4%; animation-delay: 2.1s; animation-duration: 7.3s; }
+body.anio-nuevo .confeti i:nth-child(19) { left: 75.7%; animation-delay: 2.4s; animation-duration: 5.1s; }
+body.anio-nuevo .confeti i:nth-child(20) { left: 81.9%; animation-delay: 3.8s; animation-duration: 6.7s; }
+body.anio-nuevo .confeti i:nth-child(21) { left: 86.9%; animation-delay: 1.6s; animation-duration: 7.1s; }
+body.anio-nuevo .confeti i:nth-child(22) { left: 90.0%; animation-delay: 2.9s; animation-duration: 6.4s; }
+body.anio-nuevo .confeti i:nth-child(23) { left: 95.1%; animation-delay: 4.7s; animation-duration: 6.4s; }
+body.anio-nuevo .confeti i:nth-child(24) { left: 98.6%; animation-delay: 0.3s; animation-duration: 7.1s; }
+@media (max-width: 600px) {
+  body.anio-nuevo .saludo-anio-nuevo .anio-grande { font-size: 2.3rem; }
+  body.anio-nuevo .guirnalda i:nth-child(n+11) { display: none; }
+  body.anio-nuevo .saludo-anio-nuevo .deseos { font-size: .78rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.anio-nuevo .confeti { display: none; }
+  body.anio-nuevo .guirnalda i, body.anio-nuevo .saludo-anio-nuevo .brindis,
+  body.anio-nuevo .saludo-anio-nuevo::before, body.anio-nuevo .saludo-anio-nuevo::after { animation: none; }
+}

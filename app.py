@@ -449,6 +449,25 @@ def formato_ml(valor):
     return cierre.num(valor, "ml")
 
 
+# Tema festivo de Año Nuevo: se muestra solo entre estas fechas (hora de Argentina) y después
+# la app vuelve sola a sus colores de siempre. TEMA_ANIO_NUEVO=1 lo fuerza, TEMA_ANIO_NUEVO=0 lo apaga.
+TEMA_ANIO_NUEVO_DESDE = date(2026, 12, 31)
+TEMA_ANIO_NUEVO_HASTA = date(2027, 1, 7)
+
+
+def tema_anio_nuevo_activo():
+    forzado = os.environ.get("TEMA_ANIO_NUEVO", "").strip()
+    if forzado in ("0", "1"):
+        return forzado == "1"
+    hoy_ar = (datetime.utcnow() - timedelta(hours=3)).date()
+    return TEMA_ANIO_NUEVO_DESDE <= hoy_ar <= TEMA_ANIO_NUEVO_HASTA
+
+
+@app.context_processor
+def tema_festivo():
+    return {"tema_anio_nuevo": tema_anio_nuevo_activo()}
+
+
 @app.context_processor
 def opciones():
     return {"SITUACIONES": SITUACIONES, "INTERNACIONES": INTERNACIONES, "MODALIDADES": MODALIDADES,
