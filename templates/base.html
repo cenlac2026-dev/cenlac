@@ -61,10 +61,16 @@
   <svg class="ola" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="grad-ola" x1="0" x2="1">{% if tema_anio_nuevo %}<stop offset="0" stop-color="#16204a"/><stop offset=".55" stop-color="#2a2f6e"/><stop offset="1" stop-color="#3b2f70"/>{% else %}<stop offset="0" stop-color="#a48fdc"/><stop offset=".55" stop-color="#a9b8ec"/><stop offset="1" stop-color="#9fd0ee"/>{% endif %}</linearGradient></defs><path fill="url(#grad-ola)" d="M0,18 C180,40 360,40 540,22 C720,4 900,6 1080,24 C1260,40 1350,30 1440,20 L1440,0 L0,0 Z"/></svg>
   <main>
     {% if tema_anio_nuevo %}
+    <div class="guirnalda" aria-hidden="true">{% for i in range(18) %}<i></i>{% endfor %}</div>
     <div class="saludo-anio-nuevo" role="note">
       <span class="brindis" aria-hidden="true">🥂</span>
-      <div><strong>¡Feliz Año 2027!</strong><small>Gracias a todo el equipo por cada gota que cuidamos este año. Que el 2027 nos encuentre juntos.</small></div>
-      <span class="brindis" aria-hidden="true">✨</span>
+      <div>
+        <span class="anio-grande" aria-hidden="true">2027</span>
+        <strong>¡Feliz Año Nuevo!</strong>
+        <small>Gracias a todo el equipo por cada gota que cuidamos este año. Que el 2027 nos encuentre juntos.</small>
+        <span class="deseos" aria-hidden="true">🎆 Salud · 🤱 Lactancia · 💛 Equipo · 🍼 Vida 🎇</span>
+      </div>
+      <span class="brindis" aria-hidden="true">🎉</span>
     </div>
     {% endif %}
     {% with mensajes = get_flashed_messages(with_categories=true) %}
@@ -74,7 +80,10 @@
     {% endwith %}
     {% block contenido %}{% endblock %}
   </main>
-  <footer class="pie">Hecho con ternura <span class="corazon">♥</span> Cada gota de leche donada abraza a un bebé que la necesita.</footer>
+  {% if tema_anio_nuevo %}
+  <div class="confeti" aria-hidden="true">{% for i in range(24) %}<i></i>{% endfor %}</div>
+  {% endif %}
+  <footer class="pie">{% if tema_anio_nuevo %}🎊 ¡Feliz 2027 para todo el equipo de CENLAC! 🎊<br>{% endif %}Hecho con ternura <span class="corazon">♥</span> Cada gota de leche donada abraza a un bebé que la necesita.</footer>
   {% if usuario_actual %}<script src="{{ url_for('static', filename='envivo.js') }}" defer></script>{% endif %}
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});</script>
 </body>
