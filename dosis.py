@@ -24,7 +24,8 @@ FMT = "%Y-%m-%d %H:%M"
 # (1 o 2) marca el preparado que no se entregó, cuando se dio uno solo.
 FORMAS_DOS = {"separado": "por separado, en dos envases", "mezclado": "mezclados en un mismo envase"}
 TIPO_SQL = "(tipo_preparacion || COALESCE(' + ' || tipo_preparacion2, ''))"
-ML_ENTREGADO_SQL = ("(p.dosis_ml - CASE e.sin_entregar WHEN 1 THEN p.dosis_ml - COALESCE(p.dosis_ml2, 0) "
+# Si la entrega ya tiene sus ml guardados (devuelta, vencida o entregada antes de modificar la dosis), valen esos.
+ML_ENTREGADO_SQL = ("COALESCE(e.ml, p.dosis_ml - CASE e.sin_entregar WHEN 1 THEN p.dosis_ml - COALESCE(p.dosis_ml2, 0) "
                     "WHEN 2 THEN COALESCE(p.dosis_ml2, 0) ELSE 0 END)")
 
 
@@ -50,6 +51,13 @@ def tipo_texto(p):
 
 def ml_entregado(e):
     """ml que salieron en una entrega: el total, o solo el preparado que se dio si faltó el otro."""
+    if _col(e, "ml") is not None:
+        return e["ml"]
+    return ml_segun_indicacion(e)
+
+
+def ml_segun_indicacion(e):
+    """ml de una entrega calculados con la dosis que tiene hoy la indicación."""
     comp, falta = componentes(e), _col(e, "sin_entregar")
     if comp and falta in (1, 2):
         return e["dosis_ml"] - comp[int(falta) - 1][1]

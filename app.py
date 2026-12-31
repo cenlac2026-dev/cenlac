@@ -1208,7 +1208,7 @@ def volver_preparaciones(prep_id=None, ancla=None, **extra):
     destino = request.form.get("volver") or ""
     if not destino.startswith("/preparaciones"):
         destino = url_for("preparaciones")
-    destino = re.sub(r"[?&](hecho|abrir|alta|nueva)=[^&#]*", "", destino.split("#")[0])
+    destino = re.sub(r"[?&](hecho|abrir|alta|nueva|cambiar)=[^&#]*", "", destino.split("#")[0])
     if "?" not in destino and "&" in destino:
         destino = destino.replace("&", "?", 1)
     if extra:
@@ -1458,6 +1458,7 @@ def preparaciones():
         bebes=db.execute("SELECT DISTINCT nombre, apellido_materno FROM bebes ORDER BY apellido_materno, nombre").fetchall(),
         hoy=hoy, hora_ahora=ahora.strftime("%H:%M"), equipo=equipo_dosis(db), quienes=dosis.quienes, abrir=request.args.get("abrir") or "", hecho=hecho, reformula=reformula,
         coincidentes=coincidentes, altas=altas, alta_abierta=request.args.get("alta", type=int),
+        cambiar_abierta=request.args.get("cambiar", type=int),
         nueva_abierta=bool(request.args.get("nueva") or reformula), companeros=db.execute(
             "SELECT id, nombre FROM usuarios WHERE activo = 1 AND rol != 'consulta' AND id != ? ORDER BY nombre",
             (usuario_id_actual() or 0,)).fetchall(),
@@ -1682,6 +1683,76 @@ def agregar_dosis(prep_id):
     return volver_preparaciones(prep_id)
 
 
+@app.route("/preparaciones/<int:prep_id>/cantidades", methods=["POST"])
+def modificar_cantidades(prep_id):
+    """Modifica la cantidad de dosis y los ml por toma de una indicación (pedido 31/12).
+    Las entregas ya registradas conservan los ml con que se entregaron."""
+    db = get_db()
+    p = db.execute("SELECT * FROM preparaciones WHERE id = ? AND eliminada IS NULL", (prep_id,)).fetchone()
+    if p is None:
+        abort(404)
+    f = request.form
+    errores = []
+    cantidad = (f.get("cantidad_dosis") or "").strip()
+    # No se puede bajar de la última dosis que ya tiene algo registrado (entrega, devolución o leche cargada).
+    minimo = max(db.execute("SELECT COALESCE(MAX(numero), 0) FROM entregas_dosis WHERE preparacion_id = ?", (prep_id,)).fetchone()[0],
+                 db.execute("SELECT COALESCE(MAX(numero), 0) FROM fracciones_dosis WHERE preparacion_id = ?", (prep_id,)).fetchone()[0], 1)
+    if not cantidad.isdigit() or not 1 <= int(cantidad) <= 48:
+        errores.append("La cantidad de dosis debe ser un número entero entre 1 y 48.")
+    elif int(cantidad) < minimo:
+        errores.append(f"La dosis {minimo} ya tiene un registro: la cantidad no puede ser menor que {minimo}. "
+                       "Si hay que dejar de dar, use «Alta» o «Reformular indicación».")
+
+    def leer_ml(campo, nombre):
+        try:
+            v = float((f.get(campo) or "").strip().replace(",", "."))
+            if not 0 < v <= 500:
+                raise ValueError
+            return round(v, 3)
+        except ValueError:
+            errores.append(f"{nombre} debe ser un número de mililitros mayor que 0 (hasta 500).")
+            return None
+
+    comp = dosis.componentes(p)
+    if comp:
+        ml1 = leer_ml("dosis_ml1", f"Los ml de {comp[0][0]}")
+        ml2 = leer_ml("dosis_ml2", f"Los ml de {comp[1][0]}")
+        total = (ml1 or 0) + (ml2 or 0)
+    else:
+        ml2 = None
+        total = leer_ml("dosis_ml", "La dosis por toma")
+    if errores:
+        for e in errores:
+            flash(e, "error")
+        return volver_preparaciones(prep_id, cambiar=prep_id)
+    cantidad = int(cantidad)
+    cambio_ml = abs(total - p["dosis_ml"]) > 1e-9 or (comp and abs(ml2 - comp[1][1]) > 1e-9)
+    if cantidad == p["cantidad_dosis"] and not cambio_ml:
+        flash("No hubo cambios en las cantidades.")
+        return volver_preparaciones(prep_id)
+    if cambio_ml:
+        # Las entregas ya hechas guardan los ml con la dosis anterior, para que estadísticas y consultas no cambien.
+        for e in db.execute("SELECT * FROM entregas_dosis WHERE preparacion_id = ? AND ml IS NULL", (prep_id,)).fetchall():
+            db.execute("UPDATE entregas_dosis SET ml = ? WHERE id = ?",
+                       (dosis.ml_segun_indicacion({**dict(p), "sin_entregar": e["sin_entregar"]}), e["id"]))
+    partes = []
+    if cambio_ml:
+        n = lambda v: f"{v:g}".replace(".", ",")
+        antes = f"{n(comp[0][1])} + {n(comp[1][1])}" if comp else n(p["dosis_ml"])
+        ahora_txt = f"{n(total - ml2)} + {n(ml2)}" if comp else n(total)
+        partes.append(f"dosis {antes} → {ahora_txt} ml")
+    if cantidad != p["cantidad_dosis"]:
+        partes.append(f"{p['cantidad_dosis']} → {cantidad} dosis")
+    quien = g.usuario["nombre"] if g.get("usuario") else ""
+    nota = f"[{datetime.now().strftime('%d/%m %H:%M')}{' ' + quien if quien else ''}: {', '.join(partes)}]"
+    obs = ((p["observaciones"] or "").strip() + " " + nota).strip()
+    db.execute("UPDATE preparaciones SET cantidad_dosis = ?, dosis_ml = ?, dosis_ml2 = ?, observaciones = ? WHERE id = ?",
+               (cantidad, total, ml2 if comp else p["dosis_ml2"], obs, prep_id))
+    db.commit()
+    flash(f"Indicación de {p['bebe_nombre']} modificada: {', '.join(partes)}.")
+    return volver_preparaciones(prep_id)
+
+
 @app.route("/entregas/<int:ent_id>/<accion>", methods=["POST"])
 def cambiar_entrega(ent_id, accion):
     """Desde la consulta: devolver con un clic, quitar la devolución, elegir el motivo o deshacer la entrega."""
@@ -1695,7 +1766,8 @@ def cambiar_entrega(ent_id, accion):
         db.execute("UPDATE entregas_dosis SET estado = 'devuelta', devuelta_hora = ?, ml = ? WHERE id = ?",
                    (datetime.now().strftime(dosis.FMT), dosis.ml_entregado(e), ent_id))
     elif accion == "quitar-devolucion":
-        db.execute("UPDATE entregas_dosis SET estado = 'entregada', devuelta_hora = NULL, motivo = NULL, ml = NULL WHERE id = ?",
+        # Se conservan los ml: son los de la dosis que se entregó, aunque después se haya modificado la indicación.
+        db.execute("UPDATE entregas_dosis SET estado = 'entregada', devuelta_hora = NULL, motivo = NULL WHERE id = ?",
                    (ent_id,))
     elif accion == "motivo":
         motivo = (request.form.get("motivo") or "").strip()
@@ -1712,7 +1784,8 @@ def preparados_entregados(ent_id):
     """Tarjeta de entrega de una indicación con dos preparados: se entregaron los dos o solo uno."""
     db = get_db()
     falta = request.form.get("sin_entregar", type=int)
-    db.execute("UPDATE entregas_dosis SET sin_entregar = ? WHERE id = ? AND estado = 'entregada'",
+    # Se da justo después de la entrega: los ml se vuelven a calcular con los de cada preparado.
+    db.execute("UPDATE entregas_dosis SET sin_entregar = ?, ml = NULL WHERE id = ? AND estado = 'entregada'",
                (falta if falta in (1, 2) else None, ent_id))
     db.commit()
     hecho = ",".join(x for x in (request.form.get("hecho") or str(ent_id)).split(",") if x.isdigit())

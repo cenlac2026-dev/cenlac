@@ -180,6 +180,7 @@
       <div class="d-datos">{{ t.usadas }} de {{ p.cantidad_dosis }} entregadas{% if t.descartadas %} · {{ t.descartadas }} devuelta{{ 's' if t.descartadas > 1 }} o vencida{{ 's' if t.descartadas > 1 }} ({{ t.ml_descartados | ml }}){% endif %}</div>
       <div class="d-barra"><i style="width:{{ (t.usadas / p.cantidad_dosis * 100) | round(1) }}%"></i><i class="d" style="width:{{ (t.descartadas / p.cantidad_dosis * 100) | round(1) }}%"></i></div>
       <div class="d-botones">
+        <a class="secundario boton d-chico" href="{{ url_for('preparaciones', servicio=filtro or None, cambiar=p.id) }}#prep-{{ p.id }}">✏️ Modificar cantidades</a>
         <a class="secundario boton d-chico" href="{{ url_for('preparaciones', reformular=p.id) }}#nueva">Reformular indicación</a>
         <a class="boton d-chico d-alta-b" href="{{ url_for('preparaciones', servicio=filtro or None, alta=p.id) }}#prep-{{ p.id }}">🏠 Alta</a>
       </div>
@@ -207,6 +208,21 @@
       {% endfor %}
       <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button></form></li>
     </ul>
+    {% if cambiar_abierta == p.id %}
+    <form method="post" action="{{ url_for('modificar_cantidades', prep_id=p.id) }}" class="d-alta-f d-cambiar-f">
+      <input type="hidden" name="volver" value="{{ volver }}">
+      <p>Modificar cantidades de {{ p.bebe_nombre }} {{ p.bebe_apellido }}</p>
+      <label>Cantidad de preparaciones (dosis)<input type="number" name="cantidad_dosis" min="{{ [t.tomas | selectattr('evento') | map(attribute='numero') | max | default(1), 1] | max }}" max="48" step="1" value="{{ p.cantidad_dosis }}" required autofocus></label>
+      {% if t.comp %}
+      <label>ml de {{ t.comp[0][0] }}<input type="number" name="dosis_ml1" min="0.1" max="500" step="any" value="{{ '%g' % t.comp[0][1] }}" required></label>
+      <label>ml de {{ t.comp[1][0] }}<input type="number" name="dosis_ml2" min="0.1" max="500" step="any" value="{{ '%g' % t.comp[1][1] }}" required></label>
+      {% else %}
+      <label>Mililitros por toma<input type="number" name="dosis_ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" required></label>
+      {% endif %}
+      <p class="nota">Las dosis ya entregadas, devueltas o vencidas conservan los ml con que se registraron. El cambio queda anotado en las observaciones.</p>
+      <div class="acciones"><button type="submit" class="d-ok">Guardar cambios</button><a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ p.id }}">Cancelar</a></div>
+    </form>
+    {% endif %}
     {% if alta_abierta == p.id %}{% set pendientes = t.tomas | selectattr('clase', 'in', ['pend', 'prox', 'atr', 'libre']) | list | length %}
     <form method="post" action="{{ url_for('alta_preparacion', prep_id=p.id) }}" class="d-alta-f">
       <input type="hidden" name="volver" value="{{ volver }}">
