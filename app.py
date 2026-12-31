@@ -1710,6 +1710,9 @@ def agregar_dosis(prep_id):
         except ValueError:
             flash("La fecha y hora de la dosis agregada no es válida.", "error")
             return volver_preparaciones(prep_id)
+    if request.form.get("entregada") and (hora or datetime.now()) > datetime.now() + timedelta(minutes=5):
+        flash("Para marcarla como ya entregada, la fecha y hora no pueden ser posteriores a ahora.", "error")
+        return volver_preparaciones(prep_id)
     numero = p["cantidad_dosis"] + 1
     db.execute("UPDATE preparaciones SET cantidad_dosis = ? WHERE id = ? AND cantidad_dosis = ?", (numero, prep_id, numero - 1))
     db.execute("DELETE FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero))
@@ -1723,8 +1726,18 @@ def agregar_dosis(prep_id):
         if hora is not None:
             detalle.append(f"para el {hora:%d/%m} a las {hora:%H:%M}")
         flash(f"Se agregó la dosis {numero} {' '.join(detalle)}.")
+    hecho = None
+    if request.form.get("entregada"):
+        # "Ya entregada": la dosis agregada queda registrada como entregada en la fecha y hora elegidas (pedido 31/12).
+        momento = hora or dosis.hora_programada(p, numero)
+        extra = [i for i, _ in equipo_dosis(db)]
+        extra += [None] * (len(AGENTES_EXTRA) - len(extra))
+        hecho = db.execute("INSERT INTO entregas_dosis (preparacion_id, numero, fecha_hora, estado, ml, usuario_id, agente2_id, agente3_id) "
+                           "VALUES (?, ?, ?, 'entregada', ?, ?, ?, ?)",
+                           (prep_id, numero, momento.strftime(dosis.FMT), ml, usuario_id_actual(), *extra[:2])).lastrowid
+        flash(f"Dosis {numero} registrada como entregada el {momento:%d/%m} a las {momento:%H:%M}.")
     db.commit()
-    return volver_preparaciones(prep_id)
+    return volver_preparaciones(prep_id, **({"hecho": hecho} if hecho else {}))
 
 
 @app.route("/preparaciones/<int:prep_id>/cantidades", methods=["POST"])

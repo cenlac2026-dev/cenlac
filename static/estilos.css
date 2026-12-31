@@ -687,6 +687,8 @@ a.boton.d-alta-b:hover { background: var(--ok-claro); color: var(--ok); }
 .d-mas-ml input { width: 64px; padding: 4px 6px; }
 .d-tomas li:has(.d-mas-f) { grid-column: span 2; }
 .d-mas-hora input { width: 100%; max-width: 210px; font-size: .85em; }
+.d-mas-ent { font-weight: 700; cursor: pointer; }
+.d-mas-ent input { width: auto; }
 .d-ml-propio { font-weight: 800; }
 .d-aj { font-style: normal; }
 button.d-ok { background: var(--ok); }
