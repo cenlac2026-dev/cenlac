@@ -272,6 +272,7 @@ CREATE TABLE IF NOT EXISTS dosis_ajustes (
     hora TEXT,
     PRIMARY KEY (preparacion_id, numero)
 );
+ALTER TABLE dosis_ajustes ADD COLUMN IF NOT EXISTS tipo TEXT;
 ALTER TABLE dosis_ajustes ENABLE ROW LEVEL SECURITY;
 
 -- Cadena de frío, envíos y recepción de leche pasteurizada (30/12).

@@ -36,9 +36,13 @@ CREATE TABLE IF NOT EXISTS dosis_ajustes (
     numero INTEGER NOT NULL,
     ml REAL,
     hora TEXT,
+    tipo TEXT,
     PRIMARY KEY (preparacion_id, numero)
 );
 """
+# Tipo de leche de una entrega: el propio de la dosis (por ejemplo leche de su mamá en una dosis extra) o el de la indicación.
+TIPO_ENTREGA_SQL = ("COALESCE((SELECT d.tipo FROM dosis_ajustes d WHERE d.preparacion_id = e.preparacion_id "
+                    "AND d.numero = e.numero), p.tipo_preparacion || COALESCE(' + ' || p.tipo_preparacion2, ''))")
 SIN_CAMBIO = object()
 
 
@@ -53,9 +57,9 @@ def ajustes(db, ids):
     ids = list(ids)
     if not ids:
         return {}
-    filas = db.execute(f"SELECT preparacion_id, numero, ml, hora FROM dosis_ajustes "
+    filas = db.execute(f"SELECT preparacion_id, numero, ml, hora, tipo FROM dosis_ajustes "
                        f"WHERE preparacion_id IN ({', '.join('?' * len(ids))})", ids).fetchall()
-    return {(f[0], f[1]): {"ml": f[2], "hora": a_fecha_hora(f[3]) if f[3] else None} for f in filas}
+    return {(f[0], f[1]): {"ml": f[2], "hora": a_fecha_hora(f[3]) if f[3] else None, "tipo": f[4]} for f in filas}
 
 
 def ml_propio(db, prep_id, numero):
@@ -63,15 +67,16 @@ def ml_propio(db, prep_id, numero):
     return fila[0] if fila else None
 
 
-def guardar_ajuste(db, prep_id, numero, ml=SIN_CAMBIO, hora=SIN_CAMBIO):
-    """Guarda los ml y/o la hora propios de una dosis (None = como la indicación)."""
-    fila = db.execute("SELECT ml, hora FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero)).fetchone()
+def guardar_ajuste(db, prep_id, numero, ml=SIN_CAMBIO, hora=SIN_CAMBIO, tipo=SIN_CAMBIO):
+    """Guarda los ml, la hora y/o el tipo de leche propios de una dosis (None = como la indicación)."""
+    fila = db.execute("SELECT ml, hora, tipo FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero)).fetchone()
     nuevo_ml = (fila[0] if fila else None) if ml is SIN_CAMBIO else ml
     nueva_hora = (fila[1] if fila else None) if hora is SIN_CAMBIO else (hora.strftime(FMT) if hora else None)
+    nuevo_tipo = (fila[2] if fila else None) if tipo is SIN_CAMBIO else (tipo or None)
     db.execute("DELETE FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero))
-    if nuevo_ml is not None or nueva_hora is not None:
-        db.execute("INSERT INTO dosis_ajustes (preparacion_id, numero, ml, hora) VALUES (?, ?, ?, ?)",
-                   (prep_id, numero, nuevo_ml, nueva_hora))
+    if nuevo_ml is not None or nueva_hora is not None or nuevo_tipo is not None:
+        db.execute("INSERT INTO dosis_ajustes (preparacion_id, numero, ml, hora, tipo) VALUES (?, ?, ?, ?, ?)",
+                   (prep_id, numero, nuevo_ml, nueva_hora, nuevo_tipo))
 
 
 def hora_programada(p, numero, ajustes_=None):
@@ -225,7 +230,7 @@ def armar_tarjeta(p, eventos, ahora, ajustes_=None):
             "numero": n, "prog": prog, "clase": clase, "texto": texto, "evento": ultimo,
             "otro_dia": prog.date() != ahora.date(), "dia": dia_relativo(prog.date(), ahora.date()),
             "libre_a": (hora_ultimo + LIBERA) if clase == "dada" and hora_ultimo else None,
-            "veces": len(entregas), "ml_propio": aj.get("ml"), "hora_propia": bool(aj.get("hora")),
+            "veces": len(entregas), "ml_propio": aj.get("ml"), "hora_propia": bool(aj.get("hora")), "tipo_propio": aj.get("tipo"),
         })
     usadas = sum(1 for t in tomas if t["clase"] in ("dada", "libre"))
     descartadas = [t for t in tomas if t["clase"] in ("dev", "venc")]
@@ -283,10 +288,11 @@ def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
     for f in filas:
         hora = a_fecha_hora(f["fecha_hora"])
         prog = hora_programada({**dict(f), "id": f["preparacion_id"]}, f["numero"], aj)
-        comp = componentes(f)
+        tipo_propio = (aj.get((f["preparacion_id"], f["numero"])) or {}).get("tipo")
+        comp = [] if tipo_propio else componentes(f)
         salida.append({"e": f, "hora": hora, "prog": prog, "bebe": f"{f['bebe_nombre']} {f['bebe_apellido']}".strip(),
                        "envase": ("1 envase" if f["sin_entregar"] else "2 envases") if comp and (f["forma_dos"] or "separado") == "separado"
-                       else envase(f["dosis_ml"]), "comp": comp, "ml": ml_entregado(f), "tipo": tipo_texto(f)})
+                       else envase(ml_entregado(f)), "comp": comp, "ml": ml_entregado(f), "tipo": tipo_propio or tipo_texto(f)})
     return salida
 
 
