@@ -206,7 +206,7 @@
         {% set fx, de_ind = de_dosis(fracciones, p.id, x.numero) %}{% if fx %}<div class="fx-lote">{{ texto_fraccion(fx) }}{% if de_ind %} <i>(indicación)</i>{% endif %}</div>{% endif %}
       </li>
       {% endfor %}
-      <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}" class="d-mas-f"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button><label class="d-mas-ml" title="ml de la dosis que se agrega (puede ser distinto a la indicación)"><input type="number" name="ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" aria-label="ml de la dosis agregada"> ml</label></form></li>
+      <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}" class="d-mas-f"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button><label class="d-mas-ml" title="ml de la dosis que se agrega (puede ser distinto a la indicación)"><input type="number" name="ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" aria-label="ml de la dosis agregada"> ml</label><label class="d-mas-ml d-mas-hora" title="Fecha y hora de la dosis que se agrega"><input type="datetime-local" name="fecha_hora" value="{{ ahora.strftime('%Y-%m-%dT%H:%M') }}" aria-label="Fecha y hora de la dosis agregada"></label></form></li>
     </ul>
     {% if cambiar_abierta == p.id %}
     <form method="post" action="{{ url_for('modificar_cantidades', prep_id=p.id) }}" class="d-alta-f d-cambiar-f">
@@ -220,11 +220,11 @@
       <label>Mililitros por toma<input type="number" name="dosis_ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" required></label>
       {% endif %}
       <div class="d-cambiar-dosis">
-        <b>Horario y ml de cada dosis</b> <small>(vacío = los ml de la indicación)</small>
+        <b>Fecha, hora y ml de cada dosis</b> <small>(vacío = los ml de la indicación)</small>
         <ul>
         {% for x in t.tomas %}
-          <li{% if x.evento %} class="hecha" title="Ya tiene un registro: no se cambia"{% endif %}><span>Dosis {{ x.numero }}{% if x.dia %} <small>{{ x.dia }}</small>{% endif %}</span>
-            <input type="time" {% if not x.evento %}name="hora_{{ x.numero }}"{% else %}disabled{% endif %} value="{{ x.prog.strftime('%H:%M') }}" aria-label="Hora de la dosis {{ x.numero }}">
+          <li{% if x.evento %} class="hecha" title="Ya tiene un registro: no se cambia"{% endif %}><span>Dosis {{ x.numero }}</span>
+            <input type="datetime-local" {% if not x.evento %}name="hora_{{ x.numero }}"{% else %}disabled{% endif %} value="{{ x.prog.strftime('%Y-%m-%dT%H:%M') }}" aria-label="Fecha y hora de la dosis {{ x.numero }}">
             <input type="number" {% if not x.evento %}name="ml_{{ x.numero }}"{% else %}disabled{% endif %} min="0.1" max="500" step="any" value="{{ '%g' % x.ml_propio if x.ml_propio else '' }}" placeholder="{{ '%g' % p.dosis_ml }}" aria-label="ml de la dosis {{ x.numero }}"> ml</li>
         {% endfor %}
         </ul>
@@ -247,6 +247,7 @@
     <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}" class="d-editor">
       <input type="hidden" name="volver" value="{{ volver }}">
       <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ (x.evento.ml if x.evento and x.evento.ml else (x.ml_propio or p.dosis_ml)) | ml }}{% if x.evento and x.evento.usuario_nombre %} · {{ 'entregó' if x.evento.estado == 'entregada' else 'registró' }} {{ quienes(x.evento) }}{% endif %}</p>
+      <label>Fecha<input type="date" name="fecha" value="{{ x.evento.fecha_hora[:10] if x.evento else hoy }}"></label>
       <label>Hora<input type="time" name="hora" value="{{ x.evento.fecha_hora[11:16] if x.evento else hora_ahora }}"></label>
       {% set ya = [x.evento.agente2_nombre, x.evento.agente3_nombre] | select | list if x.evento and x.evento.estado == 'entregada' else equipo | map(attribute=1) | list %}
       <div class="d-ed-agentes">{{ agentes_conjunto("ed", ya, "👥 La entregaron:") }}</div>

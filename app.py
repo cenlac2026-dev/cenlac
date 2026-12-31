@@ -1490,8 +1490,14 @@ def registrar_dosis(prep_id, numero):
     accion = request.form.get("accion") or "entregar"
     ahora = datetime.now()
     hora_txt = (request.form.get("hora") or "").strip()
+    fecha_txt = (request.form.get("fecha") or "").strip()
     momento = ahora
-    if hora_txt:
+    if hora_txt and fecha_txt:
+        try:
+            momento = datetime.strptime(f"{fecha_txt} {hora_txt}", "%Y-%m-%d %H:%M")
+        except ValueError:
+            fecha_txt = ""
+    if hora_txt and not fecha_txt:
         try:
             # La hora escrita se toma del día más cercano al horario de la dosis.
             momento = dosis.dia_mas_cercano(hora_txt, dosis.hora_programada(p, numero, dosis.ajustes(db, [prep_id])))
@@ -1696,12 +1702,27 @@ def agregar_dosis(prep_id):
         except ValueError:
             flash("Los ml de la dosis agregada deben ser un número mayor que 0 (hasta 500).", "error")
             return volver_preparaciones(prep_id)
+    hora = None
+    texto_hora = (request.form.get("fecha_hora") or "").strip()
+    if texto_hora:
+        try:
+            hora = datetime.strptime(texto_hora[:16], "%Y-%m-%dT%H:%M")
+        except ValueError:
+            flash("La fecha y hora de la dosis agregada no es válida.", "error")
+            return volver_preparaciones(prep_id)
     numero = p["cantidad_dosis"] + 1
     db.execute("UPDATE preparaciones SET cantidad_dosis = ? WHERE id = ? AND cantidad_dosis = ?", (numero, prep_id, numero - 1))
     db.execute("DELETE FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero))
-    if ml is not None and abs(ml - p["dosis_ml"]) > 1e-9:
-        dosis.guardar_ajuste(db, prep_id, numero, ml=ml)
-        flash(f"Se agregó la dosis {numero} con {formato_ml(ml)} (la indicación es de {formato_ml(p['dosis_ml'])}).")
+    if ml is not None and abs(ml - p["dosis_ml"]) < 1e-9:
+        ml = None
+    if hora is not None and hora == dosis.hora_programada(p, numero):
+        hora = None
+    if ml is not None or hora is not None:
+        dosis.guardar_ajuste(db, prep_id, numero, ml=ml, hora=hora)
+        detalle = [f"con {formato_ml(ml)}"] if ml is not None else []
+        if hora is not None:
+            detalle.append(f"para el {hora:%d/%m} a las {hora:%H:%M}")
+        flash(f"Se agregó la dosis {numero} {' '.join(detalle)}.")
     db.commit()
     return volver_preparaciones(prep_id)
 
@@ -1755,7 +1776,9 @@ def modificar_cantidades(prep_id):
             continue
         hora_txt = (f.get(f"hora_{n}") or "").strip()
         try:
-            hora_n = datetime.strptime(hora_txt, "%H:%M").strftime("%H:%M") if hora_txt else None
+            # Fecha y hora completas (AAAA-MM-DDTHH:MM) o solo la hora (HH:MM, del día más cercano).
+            hora_n = (datetime.strptime(hora_txt[:16], "%Y-%m-%dT%H:%M") if "T" in hora_txt
+                      else datetime.strptime(hora_txt, "%H:%M").strftime("%H:%M")) if hora_txt else None
         except ValueError:
             errores.append(f"La hora de la dosis {n} no es válida.")
             hora_n = None
@@ -1789,13 +1812,13 @@ def modificar_cantidades(prep_id):
         antes_aj = previos.get((prep_id, n)) or {}
         base = dosis.hora_programada(nueva, n)
         actual = antes_aj.get("hora") or base
-        hora_dt = dosis.dia_mas_cercano(hora_n, actual) if hora_n else None
+        hora_dt = hora_n if isinstance(hora_n, datetime) else (dosis.dia_mas_cercano(hora_n, actual) if hora_n else None)
         if hora_dt is not None and hora_dt == base:
             hora_dt = None
         if ml_n is not None and abs(ml_n - total) < 1e-9:
             ml_n = None
         if hora_dt != antes_aj.get("hora"):
-            partes.append(f"dosis {n} a las {(hora_dt or base):%H:%M}")
+            partes.append(f"dosis {n} el {(hora_dt or base):%d/%m} a las {(hora_dt or base):%H:%M}")
         if ml_n != antes_aj.get("ml"):
             partes.append(f"dosis {n} con {formato_ml(ml_n or total)}")
         dosis.guardar_ajuste(db, prep_id, n, ml=ml_n, hora=hora_dt)
