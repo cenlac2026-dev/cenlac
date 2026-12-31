@@ -675,6 +675,17 @@ a.boton.d-alta-b:hover { background: var(--ok-claro); color: var(--ok); }
 .d-alta-f p.nota { font-weight: 700; }
 .d-alta-f label { flex: 1 1 140px; }
 .d-alta-f .acciones { flex: 1 1 100%; }
+.d-cambiar-dosis { flex: 1 1 100%; }
+.d-cambiar-dosis ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; }
+.d-cambiar-dosis li { display: grid; grid-template-columns: 64px minmax(118px, 1fr) 78px auto; align-items: center; gap: 6px; }
+.d-cambiar-dosis li > span { font-weight: 700; line-height: 1.1; }
+.d-cambiar-dosis li input { min-width: 0; width: 100%; padding-left: 10px; padding-right: 6px; }
+.d-cambiar-dosis li.hecha { opacity: .55; }
+.d-mas-f { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.d-mas-ml { display: flex; align-items: center; gap: 4px; font-size: .85em; }
+.d-mas-ml input { width: 64px; padding: 4px 6px; }
+.d-ml-propio { font-weight: 800; }
+.d-aj { font-style: normal; }
 button.d-ok { background: var(--ok); }
 button.d-ok:hover { background: #24704a; }
 .d-altas { background: var(--superficie); border-radius: 18px; box-shadow: var(--sombra); padding: 10px 16px; margin: 0 0 24px; }

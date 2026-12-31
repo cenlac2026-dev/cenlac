@@ -174,12 +174,13 @@
       {% else %}{{ etiqueta_tipo(p.tipo_preparacion) }}{% endif %}
       {% if p.fortificador %}<div class="d-info">Fortificada con <b>{{ p.fortificador }}</b>{% if p.concentracion %} · {{ p.concentracion }}{% endif %}</div>{% endif %}
       {% if p.formula_especial %}<div class="d-info">Fórmula especial: <b>{{ p.formula_especial }}</b>{% if p.especial_concentracion %} · {{ p.especial_concentracion }}{% endif %}{% if p.especial_detalle %} · {{ p.especial_detalle }}{% endif %}</div>{% endif %}
-      <div class="d-datos"><b>{% if t.comp %}{{ t.comp[0][1] | ml }} + {{ t.comp[1][1] | ml }} = {% endif %}{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ (p.dosis_ml * p.cantidad_dosis) | ml }}</b></div>
+      <div class="d-datos"><b>{% if t.comp %}{{ t.comp[0][1] | ml }} + {{ t.comp[1][1] | ml }} = {% endif %}{{ p.dosis_ml | ml }}</b> cada <b>{{ t.cada }} h</b> · {{ p.cantidad_dosis }} dosis · total <b>{{ t.total_ml | ml }}</b></div>
       <div class="d-info">Indicó <b>{{ p.indicado_por or 'sin dato' }}</b> · entregada {{ t.entrega.strftime('%H:%M') }}{% if t.entrega.date() != ahora.date() %} ({{ t.entrega.strftime('%d/%m') }}){% endif %} · 1ª dosis {{ t.primera.strftime('%H:%M') }}</div>
       {% if p.observaciones %}<div class="d-info">Obs.: {{ p.observaciones }}</div>{% endif %}
       <div class="d-datos">{{ t.usadas }} de {{ p.cantidad_dosis }} entregadas{% if t.descartadas %} · {{ t.descartadas }} devuelta{{ 's' if t.descartadas > 1 }} o vencida{{ 's' if t.descartadas > 1 }} ({{ t.ml_descartados | ml }}){% endif %}</div>
       <div class="d-barra"><i style="width:{{ (t.usadas / p.cantidad_dosis * 100) | round(1) }}%"></i><i class="d" style="width:{{ (t.descartadas / p.cantidad_dosis * 100) | round(1) }}%"></i></div>
       <div class="d-botones">
+        <a class="secundario boton d-chico" href="{{ url_for('preparaciones', servicio=filtro or None, cambiar=p.id) }}#prep-{{ p.id }}">✏️ Modificar cantidades u horarios</a>
         <a class="secundario boton d-chico" href="{{ url_for('preparaciones', reformular=p.id) }}#nueva">Reformular indicación</a>
         <a class="boton d-chico d-alta-b" href="{{ url_for('preparaciones', servicio=filtro or None, alta=p.id) }}#prep-{{ p.id }}">🏠 Alta</a>
       </div>
@@ -197,16 +198,41 @@
         {% if x.clase in ['pend', 'prox', 'atr', 'libre'] %}
         <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}">
           <input type="hidden" name="volver" value="{{ volver }}"><input type="hidden" name="accion" value="entregar">
-          <button type="submit" class="d-toma {{ x.clase }}" data-fx-prep="{{ p.id }}" data-fx-num="{{ x.numero }}" data-fx-ml="{{ p.dosis_ml }}" data-fx-tit="{{ p.bebe_nombre }} {{ p.bebe_apellido }} · {{ tipo_texto(p) }}" data-fx-h="{{ x.prog.strftime('%H:%M') }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></button>
+          <button type="submit" class="d-toma {{ x.clase }}" data-fx-prep="{{ p.id }}" data-fx-num="{{ x.numero }}" data-fx-ml="{{ x.ml_propio or p.dosis_ml }}" data-fx-tit="{{ p.bebe_nombre }} {{ p.bebe_apellido }} · {{ tipo_texto(p) }}" data-fx-h="{{ x.prog.strftime('%H:%M') }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}{% if x.hora_propia %}<i class="d-aj" title="Horario cambiado"> ✎</i>{% endif %}</span>{% if x.ml_propio %}<span class="d d-ml-propio">{{ x.ml_propio | ml }}</span>{% endif %}{% if x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></button>
         </form>
         {% else %}
-        <a class="d-toma {{ x.clase }}" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=clave) }}#prep-{{ p.id }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}</span>{% if x.libre_a %}<span class="d">libre {{ x.libre_a.strftime('%H:%M') }}</span>{% elif x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></a>
+        <a class="d-toma {{ x.clase }}" href="{{ url_for('preparaciones', servicio=filtro or None, abrir=clave) }}#prep-{{ p.id }}" title="Dosis {{ x.numero }} · {{ x.texto }}">{{ icono(x.clase) }}<span><span class="h">{{ x.prog.strftime('%H:%M') }}{% if x.hora_propia %}<i class="d-aj" title="Horario cambiado"> ✎</i>{% endif %}</span>{% if x.ml_propio %}<span class="d d-ml-propio">{{ x.ml_propio | ml }}</span>{% endif %}{% if x.libre_a %}<span class="d">libre {{ x.libre_a.strftime('%H:%M') }}</span>{% elif x.dia %}<span class="d">{{ x.dia }}</span>{% endif %}</span></a>
         {% endif %}
         {% set fx, de_ind = de_dosis(fracciones, p.id, x.numero) %}{% if fx %}<div class="fx-lote">{{ texto_fraccion(fx) }}{% if de_ind %} <i>(indicación)</i>{% endif %}</div>{% endif %}
       </li>
       {% endfor %}
-      <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button></form></li>
+      <li><form method="post" action="{{ url_for('agregar_dosis', prep_id=p.id) }}" class="d-mas-f"><input type="hidden" name="volver" value="{{ volver }}"><button type="submit" class="d-toma mas" title="Agregar una dosis más">+ dosis</button><label class="d-mas-ml" title="ml de la dosis que se agrega (puede ser distinto a la indicación)"><input type="number" name="ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" aria-label="ml de la dosis agregada"> ml</label></form></li>
     </ul>
+    {% if cambiar_abierta == p.id %}
+    <form method="post" action="{{ url_for('modificar_cantidades', prep_id=p.id) }}" class="d-alta-f d-cambiar-f">
+      <input type="hidden" name="volver" value="{{ volver }}">
+      <p>Modificar cantidades y horarios de {{ p.bebe_nombre }} {{ p.bebe_apellido }}</p>
+      <label>Cantidad de preparaciones (dosis)<input type="number" name="cantidad_dosis" min="{{ [t.tomas | selectattr('evento') | map(attribute='numero') | max | default(1), 1] | max }}" max="48" step="1" value="{{ p.cantidad_dosis }}" required autofocus></label>
+      {% if t.comp %}
+      <label>ml de {{ t.comp[0][0] }}<input type="number" name="dosis_ml1" min="0.1" max="500" step="any" value="{{ '%g' % t.comp[0][1] }}" required></label>
+      <label>ml de {{ t.comp[1][0] }}<input type="number" name="dosis_ml2" min="0.1" max="500" step="any" value="{{ '%g' % t.comp[1][1] }}" required></label>
+      {% else %}
+      <label>Mililitros por toma<input type="number" name="dosis_ml" min="0.1" max="500" step="any" value="{{ '%g' % p.dosis_ml }}" required></label>
+      {% endif %}
+      <div class="d-cambiar-dosis">
+        <b>Horario y ml de cada dosis</b> <small>(vacío = los ml de la indicación)</small>
+        <ul>
+        {% for x in t.tomas %}
+          <li{% if x.evento %} class="hecha" title="Ya tiene un registro: no se cambia"{% endif %}><span>Dosis {{ x.numero }}{% if x.dia %} <small>{{ x.dia }}</small>{% endif %}</span>
+            <input type="time" {% if not x.evento %}name="hora_{{ x.numero }}"{% else %}disabled{% endif %} value="{{ x.prog.strftime('%H:%M') }}" aria-label="Hora de la dosis {{ x.numero }}">
+            <input type="number" {% if not x.evento %}name="ml_{{ x.numero }}"{% else %}disabled{% endif %} min="0.1" max="500" step="any" value="{{ '%g' % x.ml_propio if x.ml_propio else '' }}" placeholder="{{ '%g' % p.dosis_ml }}" aria-label="ml de la dosis {{ x.numero }}"> ml</li>
+        {% endfor %}
+        </ul>
+      </div>
+      <p class="nota">Las dosis ya entregadas, devueltas o vencidas no cambian y conservan los ml con que se registraron. El cambio queda anotado en las observaciones.</p>
+      <div class="acciones"><button type="submit" class="d-ok">Guardar cambios</button><a class="d-link" href="{{ url_for('preparaciones', servicio=filtro or None) }}#prep-{{ p.id }}">Cancelar</a></div>
+    </form>
+    {% endif %}
     {% if alta_abierta == p.id %}{% set pendientes = t.tomas | selectattr('clase', 'in', ['pend', 'prox', 'atr', 'libre']) | list | length %}
     <form method="post" action="{{ url_for('alta_preparacion', prep_id=p.id) }}" class="d-alta-f">
       <input type="hidden" name="volver" value="{{ volver }}">
@@ -220,7 +246,7 @@
     {% for x in t.tomas if abrir == p.id ~ '-' ~ x.numero %}
     <form method="post" action="{{ url_for('registrar_dosis', prep_id=p.id, numero=x.numero) }}" class="d-editor">
       <input type="hidden" name="volver" value="{{ volver }}">
-      <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ p.dosis_ml | ml }}{% if x.evento and x.evento.usuario_nombre %} · {{ 'entregó' if x.evento.estado == 'entregada' else 'registró' }} {{ quienes(x.evento) }}{% endif %}</p>
+      <p>Dosis {{ x.numero }} de {{ p.bebe_nombre }}: horario {{ x.prog.strftime('%H:%M') }}, {{ (x.evento.ml if x.evento and x.evento.ml else (x.ml_propio or p.dosis_ml)) | ml }}{% if x.evento and x.evento.usuario_nombre %} · {{ 'entregó' if x.evento.estado == 'entregada' else 'registró' }} {{ quienes(x.evento) }}{% endif %}</p>
       <label>Hora<input type="time" name="hora" value="{{ x.evento.fecha_hora[11:16] if x.evento else hora_ahora }}"></label>
       {% set ya = [x.evento.agente2_nombre, x.evento.agente3_nombre] | select | list if x.evento and x.evento.estado == 'entregada' else equipo | map(attribute=1) | list %}
       <div class="d-ed-agentes">{{ agentes_conjunto("ed", ya, "👥 La entregaron:") }}</div>
