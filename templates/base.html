@@ -10,10 +10,11 @@
   <link rel="icon" href="{{ url_for('static', filename='iconos/icono.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='iconos/apple-touch-icon.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
-  <meta name="theme-color" content="#a48fdc">
+  <meta name="theme-color" content="{{ '#16204a' if tema_anio_nuevo else '#a48fdc' }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+  {% if tema_anio_nuevo %}<link rel="stylesheet" href="{{ url_for('static', filename='tema-anio-nuevo.css') }}">{% endif %}
 </head>
-<body{% if usuario_actual %} data-ultima-novedad="{{ ultima_novedad }}"{% endif %}>
+<body{% if tema_anio_nuevo %} class="anio-nuevo"{% endif %}{% if usuario_actual %} data-ultima-novedad="{{ ultima_novedad }}"{% endif %}>
   <header class="barra">
     <div class="nubes" aria-hidden="true">
       <svg viewBox="0 0 120 50" style="width:140px; left:22%; top:-14px"><path d="M20 40a14 14 0 0 1 4-27 20 20 0 0 1 38-4 16 16 0 0 1 30 6 13 13 0 0 1 8 25z"/></svg>
@@ -57,8 +58,15 @@
     </div>
     {% endif %}
   </header>
-  <svg class="ola" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="grad-ola" x1="0" x2="1"><stop offset="0" stop-color="#a48fdc"/><stop offset=".55" stop-color="#a9b8ec"/><stop offset="1" stop-color="#9fd0ee"/></linearGradient></defs><path fill="url(#grad-ola)" d="M0,18 C180,40 360,40 540,22 C720,4 900,6 1080,24 C1260,40 1350,30 1440,20 L1440,0 L0,0 Z"/></svg>
+  <svg class="ola" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="grad-ola" x1="0" x2="1">{% if tema_anio_nuevo %}<stop offset="0" stop-color="#16204a"/><stop offset=".55" stop-color="#2a2f6e"/><stop offset="1" stop-color="#3b2f70"/>{% else %}<stop offset="0" stop-color="#a48fdc"/><stop offset=".55" stop-color="#a9b8ec"/><stop offset="1" stop-color="#9fd0ee"/>{% endif %}</linearGradient></defs><path fill="url(#grad-ola)" d="M0,18 C180,40 360,40 540,22 C720,4 900,6 1080,24 C1260,40 1350,30 1440,20 L1440,0 L0,0 Z"/></svg>
   <main>
+    {% if tema_anio_nuevo %}
+    <div class="saludo-anio-nuevo" role="note">
+      <span class="brindis" aria-hidden="true">🥂</span>
+      <div><strong>¡Feliz Año 2027!</strong><small>Gracias a todo el equipo por cada gota que cuidamos este año. Que el 2027 nos encuentre juntos.</small></div>
+      <span class="brindis" aria-hidden="true">✨</span>
+    </div>
+    {% endif %}
     {% with mensajes = get_flashed_messages(with_categories=true) %}
       {% for categoria, m in mensajes %}
         <div class="aviso {{ 'aviso-error' if categoria == 'error' else '' }}">{{ '⚠️' if categoria == 'error' else '💜' }} {{ m }}</div>

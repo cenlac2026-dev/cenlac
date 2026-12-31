@@ -1,0 +1,68 @@
+/* Tema festivo "Feliz Año 2027". Se carga solo entre las fechas de app.py (TEMA_ANIO_NUEVO_DESDE/HASTA);
+   fuera de ellas la app usa sus colores de siempre. No toca los colores de aviso y estado
+   (peligro, vencida, riesgo, entregada): esos siguen iguales para que se lean como siempre. */
+body.anio-nuevo {
+  --fondo: #f6f5fc; --texto: #2b2d4a; --suave: #66678a; --borde: #e3e1f2;
+  --rosa: #3a3f9a; --rosa-oscuro: #262b78; --rosa-claro: #ecebfa;
+  --menta: #d9b54a; --menta-claro: #fbf4dc; --celeste-oscuro: #6b5208;
+  --durazno: #fff1c7; --crema: #fffdf7;
+  --sombra: 0 8px 24px rgba(38, 43, 120, .12);
+  --dorado: #d4a72c; --dorado-claro: #f5d77a;
+  background-color: var(--fondo);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke-linecap='round' stroke-width='3'%3E%3Cg stroke='%23d4a72c' opacity='.22' transform='translate(90 90)'%3E%3Cpath d='M0-18V-40M0 18V40M-18 0H-40M18 0H40M13-13L28-28M-13 13L-28 28M13 13L28 28M-13-13L-28-28'/%3E%3C/g%3E%3Cg stroke='%233a3f9a' opacity='.14' transform='translate(310 250)'%3E%3Cpath d='M0-14V-32M0 14V32M-14 0H-32M14 0H32M10-10L22-22M-10 10L-22 22M10 10L22 22M-10-10L-22-22'/%3E%3C/g%3E%3Cg stroke='%23c2185b' opacity='.12' transform='translate(120 330)'%3E%3Cpath d='M0-10V-22M0 10V22M-10 0H-22M10 0H22M7-7L15-15M-7 7L-15 15M7 7L15 15M-7-7L-15-15'/%3E%3C/g%3E%3C/g%3E%3Cg opacity='.35'%3E%3Ccircle cx='240' cy='60' r='3' fill='%23d4a72c'/%3E%3Ccircle cx='370' cy='120' r='2.5' fill='%233a3f9a'/%3E%3Ccircle cx='40' cy='220' r='2.5' fill='%23c2185b'/%3E%3Ccircle cx='220' cy='190' r='2' fill='%23d4a72c'/%3E%3Crect x='300' y='370' width='8' height='3' rx='1.5' fill='%23d4a72c' transform='rotate(30 304 371)'/%3E%3Crect x='30' y='40' width='8' height='3' rx='1.5' fill='%233a3f9a' transform='rotate(-25 34 41)'/%3E%3Crect x='200' y='300' width='8' height='3' rx='1.5' fill='%23c2185b' transform='rotate(60 204 301)'/%3E%3C/g%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+/* Barra de arriba: cielo de noche con fuegos artificiales dorados */
+body.anio-nuevo .barra { background: linear-gradient(120deg, #16204a 0%, #2a2f6e 55%, #3b2f70 100%); }
+body.anio-nuevo .barra .nubes svg { fill: rgba(245, 215, 122, .0); }
+body.anio-nuevo .barra .estrella { fill: var(--dorado-claro); }
+body.anio-nuevo .barra::before, body.anio-nuevo .barra::after {
+  content: ""; position: absolute; pointer-events: none; z-index: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 50% 0 / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 50% 100% / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 0 50% / 6px 6px no-repeat,
+    radial-gradient(circle, var(--dorado-claro) 0 3px, transparent 4px) 100% 50% / 6px 6px no-repeat,
+    radial-gradient(circle, #ff9ec4 0 2.5px, transparent 3.5px) 15% 15% / 5px 5px no-repeat,
+    radial-gradient(circle, #ff9ec4 0 2.5px, transparent 3.5px) 85% 15% / 5px 5px no-repeat,
+    radial-gradient(circle, #9fd0ee 0 2.5px, transparent 3.5px) 15% 85% / 5px 5px no-repeat,
+    radial-gradient(circle, #9fd0ee 0 2.5px, transparent 3.5px) 85% 85% / 5px 5px no-repeat;
+  animation: chispa 3.2s ease-out infinite;
+}
+body.anio-nuevo .barra::before { width: 70px; height: 70px; left: 30%; top: 6px; }
+body.anio-nuevo .barra::after { width: 54px; height: 54px; left: 62%; top: 2px; animation-delay: 1.6s; }
+@keyframes chispa { 0% { transform: scale(.2); opacity: 0; } 25% { opacity: 1; } 70% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.15); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body.anio-nuevo .barra::before, body.anio-nuevo .barra::after { animation: none; opacity: .8; } }
+body.anio-nuevo .barra > .marca, body.anio-nuevo .barra > nav, body.anio-nuevo .barra > .sesion { position: relative; z-index: 1; }
+body.anio-nuevo .barra nav a.activo { background: var(--dorado-claro); color: #16204a; }
+body.anio-nuevo .marca img { box-shadow: 0 0 0 3px var(--dorado), 0 3px 10px rgba(0,0,0,.25); }
+
+/* Cartel de saludo */
+body.anio-nuevo .saludo-anio-nuevo {
+  display: flex; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  background: linear-gradient(120deg, #16204a, #3b2f70); color: #fff; border-radius: 22px;
+  padding: 14px 20px; margin-bottom: 18px; box-shadow: var(--sombra); border: 2px solid var(--dorado);
+}
+body.anio-nuevo .saludo-anio-nuevo strong { display: block; font-family: var(--titulos); font-size: 1.6rem; line-height: 1.1;
+  background: linear-gradient(90deg, #f5d77a, #fff3c4, #d4a72c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body.anio-nuevo .saludo-anio-nuevo small { display: block; opacity: .9; font-size: .9rem; margin-top: 2px; }
+body.anio-nuevo .saludo-anio-nuevo .brindis { font-size: 1.8rem; }
+@media (max-width: 600px) {
+  body.anio-nuevo .saludo-anio-nuevo { padding: 12px 14px; gap: 8px; }
+  body.anio-nuevo .saludo-anio-nuevo strong { font-size: 1.3rem; }
+  body.anio-nuevo .saludo-anio-nuevo .brindis { font-size: 1.3rem; }
+}
+
+/* Detalles: encabezados de tabla, leyendas y botones con toque dorado */
+body.anio-nuevo th { background: #efeefa; }
+body.anio-nuevo legend { box-shadow: inset 0 -2px 0 var(--dorado-claro); }
+body.anio-nuevo button, body.anio-nuevo .boton { box-shadow: 0 4px 14px rgba(38,43,120,.28); }
+body.anio-nuevo button.secundario { color: #6b5208; }
+body.anio-nuevo .bienvenida { background: linear-gradient(120deg, #ecebfa, #fff1c7); }
+body.anio-nuevo .pie .corazon { color: var(--dorado); }
+@media (max-width: 700px) {
+  body.anio-nuevo .barra::before { width: 44px; height: 44px; left: auto; right: 10px; top: 4px; }
+  body.anio-nuevo .barra::after { display: none; }
+}
