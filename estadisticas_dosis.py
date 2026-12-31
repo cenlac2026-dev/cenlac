@@ -10,7 +10,7 @@ y el navegador arma las cifras, el gráfico y las tablas según el período y el
 """
 from datetime import date, timedelta
 
-from dosis import ML_ENTREGADO_SQL
+from dosis import ML_ENTREGADO_SQL, TIPO_ENTREGA_SQL
 
 # Una indicación con dos preparados cuenta como "Leche humana + Leche de fórmula de inicio 1".
 TIPO_P = "(p.tipo_preparacion || COALESCE(' + ' || p.tipo_preparacion2, ''))"
@@ -28,7 +28,7 @@ def datos(db, hoy=None):
     hoy = hoy or date.today()
     desde = min(date(hoy.year, 1, 1), inicio_mes_anterior(hoy))
     filas = db.execute(
-        "SELECT substr(e.fecha_hora, 1, 10) AS dia, p.servicio, " + TIPO_P + " AS tipo_preparacion, e.estado, "
+        "SELECT substr(e.fecha_hora, 1, 10) AS dia, p.servicio, " + TIPO_ENTREGA_SQL + " AS tipo_preparacion, e.estado, "
         "COALESCE(e.motivo, '') AS motivo, COUNT(*) AS n, SUM(" + ML_ENTREGADO_SQL + ") AS ml_dosis, "
         "SUM(COALESCE(e.ml, " + ML_ENTREGADO_SQL + ")) AS ml_evento "
         "FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "

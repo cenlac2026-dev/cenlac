@@ -205,7 +205,8 @@ def generar_excel(db, anio, mes, tipos_leche, servicios, actividades, generado_p
     conteos.append(("Preparaciones", n, f"Preparaciones de {titulo_mes}, con las eliminadas marcadas."))
 
     entregas = _dicts(db, "SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.servicio, p.fecha AS prep_fecha, p.eliminada, "
-                          "(p.tipo_preparacion || COALESCE(' + ' || p.tipo_preparacion2, '')) AS preparado "
+                          "COALESCE((SELECT d.tipo FROM dosis_ajustes d WHERE d.preparacion_id = e.preparacion_id AND d.numero = e.numero), "
+                          "p.tipo_preparacion || COALESCE(' + ' || p.tipo_preparacion2, '')) AS preparado "
                           f"FROM entregas_dosis e JOIN preparaciones p ON p.id = e.preparacion_id "
                           f"WHERE {mes_('e.fecha_hora')} ORDER BY e.fecha_hora, e.id", (clave,))
     n = _hoja(libro, "Entregas de dosis", f"Dosis entregadas, devueltas o vencidas en {titulo_mes} "

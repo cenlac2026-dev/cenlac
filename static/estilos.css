@@ -690,6 +690,8 @@ a.boton.d-alta-b:hover { background: var(--ok-claro); color: var(--ok); }
 .d-mas-ent { font-weight: 700; cursor: pointer; }
 .d-mas-ent input { width: auto; }
 .d-ml-propio { font-weight: 800; }
+.d-tipo-propio { display: block; max-width: 92px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ok); font-weight: 700; }
+.d-mas-tipo select { max-width: 210px; font-size: .85em; padding: 4px 6px; }
 .d-aj { font-style: normal; }
 button.d-ok { background: var(--ok); }
 button.d-ok:hover { background: #24704a; }

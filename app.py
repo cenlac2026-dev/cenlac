@@ -329,6 +329,8 @@ def init_db(ruta=None):
         db.executescript(mensajes.ESQUEMA_SQLITE)
         db.executescript(fraccion.ESQUEMA_SQLITE)
         db.executescript(dosis.ESQUEMA_SQLITE)
+        if "tipo" not in {fila[1] for fila in db.execute("PRAGMA table_info(dosis_ajustes)")}:
+            db.execute("ALTER TABLE dosis_ajustes ADD COLUMN tipo TEXT")
         frio.migrar_sqlite(db)
         db.executescript(portal.ESQUEMA_SQLITE)
         # Bases anteriores: la tabla de actividades no admitía "salida" ni envío/recepción de leche (restricción CHECK).
@@ -1420,6 +1422,7 @@ def preparaciones():
     hecho = []
     if hecho_ids:
         hecho = db.execute("SELECT e.*, p.bebe_nombre, p.bebe_apellido, p.tipo_preparacion, p.dosis_ml, p.tipo_preparacion2, "
+                           "(SELECT d.tipo FROM dosis_ajustes d WHERE d.preparacion_id = e.preparacion_id AND d.numero = e.numero) AS tipo_propio, "
                            "p.dosis_ml2, p.forma_dos, " + dosis.NOMBRES_AGENTES + " FROM entregas_dosis e "
                            "JOIN preparaciones p ON p.id = e.preparacion_id " + dosis.JOIN_AGENTES +
                            f" WHERE e.id IN ({', '.join('?' * len(hecho_ids))})", hecho_ids).fetchall()
@@ -1710,6 +1713,8 @@ def agregar_dosis(prep_id):
         except ValueError:
             flash("La fecha y hora de la dosis agregada no es válida.", "error")
             return volver_preparaciones(prep_id)
+    tipo = (request.form.get("tipo") or "").strip()[:80]
+    tipo = None if not tipo or tipo.lower() == dosis.tipo_texto(p).lower() else tipo
     if request.form.get("entregada") and (hora or datetime.now()) > datetime.now() + timedelta(minutes=5):
         flash("Para marcarla como ya entregada, la fecha y hora no pueden ser posteriores a ahora.", "error")
         return volver_preparaciones(prep_id)
@@ -1720,9 +1725,11 @@ def agregar_dosis(prep_id):
         ml = None
     if hora is not None and hora == dosis.hora_programada(p, numero):
         hora = None
-    if ml is not None or hora is not None:
-        dosis.guardar_ajuste(db, prep_id, numero, ml=ml, hora=hora)
-        detalle = [f"con {formato_ml(ml)}"] if ml is not None else []
+    if ml is not None or hora is not None or tipo is not None:
+        dosis.guardar_ajuste(db, prep_id, numero, ml=ml, hora=hora, tipo=tipo)
+        detalle = [f"de {tipo}"] if tipo else []
+        if ml is not None:
+            detalle.append(f"con {formato_ml(ml)}")
         if hora is not None:
             detalle.append(f"para el {hora:%d/%m} a las {hora:%H:%M}")
         flash(f"Se agregó la dosis {numero} {' '.join(detalle)}.")
