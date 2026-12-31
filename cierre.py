@@ -5,7 +5,9 @@ from datetime import date, datetime
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-from dosis import TIPO_SQL
+from dosis import TIPO_SQL, extra_ml_sql
+
+EXTRA_ML = extra_ml_sql("preparaciones")
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -84,7 +86,7 @@ METRICAS_PROYECCION = [
     ("extraida", "Leche extraída por mes", "ml",
      "SELECT substr(fecha_hora, 1, 7), SUM(cantidad_ml) FROM extracciones GROUP BY 1"),
     ("entregada", "Leche entregada en preparaciones por mes", "ml",
-     "SELECT substr(fecha, 1, 7), SUM(dosis_ml * cantidad_dosis) FROM preparaciones WHERE eliminada IS NULL GROUP BY 1"),
+     "SELECT substr(fecha, 1, 7), SUM(dosis_ml * cantidad_dosis + " + EXTRA_ML + ") FROM preparaciones WHERE eliminada IS NULL GROUP BY 1"),
     ("madres", "Madres donantes nuevas por mes", "madres",
      "SELECT substr(fecha_registro, 1, 7), COUNT(*) FROM madres GROUP BY 1"),
 ]
@@ -179,7 +181,7 @@ def _resumen(db, clave):
         "ml_extraidos": uno("SELECT COALESCE(SUM(cantidad_ml), 0) FROM extracciones WHERE substr(fecha_hora, 1, 7) = ?", clave),
         "preparaciones": uno("SELECT COUNT(*) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
         "dosis": uno("SELECT COALESCE(SUM(cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
-        "ml_entregados": uno("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis), 0) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
+        "ml_entregados": uno("SELECT COALESCE(SUM(dosis_ml * cantidad_dosis + " + EXTRA_ML + "), 0) FROM preparaciones WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
         "bebes_receptores": uno("SELECT COUNT(DISTINCT lower(bebe_nombre || ' ' || bebe_apellido)) FROM preparaciones "
                                 "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ?", clave),
         "actividades": uno("SELECT COUNT(*) FROM actividades WHERE substr(fecha_hora, 1, 7) = ?", clave),
@@ -211,10 +213,10 @@ def datos_cierre(db, anio, mes, tipos_leche, servicios, actividades):
             "SELECT fecha_registro, apellido || ', ' || nombre, barrio, localidad, situacion, tipo_internacion "
             "FROM madres WHERE substr(fecha_registro, 1, 7) = ? ORDER BY fecha_registro", (clave,)).fetchall(),
         "prep_tipo": db.execute(
-            "SELECT MIN(" + TIPO_SQL + "), COUNT(*), SUM(cantidad_dosis), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
+            "SELECT MIN(" + TIPO_SQL + "), COUNT(*), SUM(cantidad_dosis), SUM(dosis_ml * cantidad_dosis + " + EXTRA_ML + ") FROM preparaciones "
             "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ? GROUP BY lower(" + TIPO_SQL + ") ORDER BY 4 DESC", (clave,)).fetchall(),
         "prep_servicio": [(servicios.get(k, k), n, ml) for k, n, ml in db.execute(
-            "SELECT servicio, COUNT(*), SUM(dosis_ml * cantidad_dosis) FROM preparaciones "
+            "SELECT servicio, COUNT(*), SUM(dosis_ml * cantidad_dosis + " + EXTRA_ML + ") FROM preparaciones "
             "WHERE eliminada IS NULL AND substr(fecha, 1, 7) = ? GROUP BY servicio", (clave,)).fetchall()],
         "act_tipo": [(actividades[k][0], n) for k, n in db.execute(
             "SELECT tipo, COUNT(*) FROM actividades WHERE substr(fecha_hora, 1, 7) = ? GROUP BY tipo ORDER BY 2 DESC",

@@ -28,6 +28,66 @@ TIPO_SQL = "(tipo_preparacion || COALESCE(' + ' || tipo_preparacion2, ''))"
 ML_ENTREGADO_SQL = ("COALESCE(e.ml, p.dosis_ml - CASE e.sin_entregar WHEN 1 THEN p.dosis_ml - COALESCE(p.dosis_ml2, 0) "
                     "WHEN 2 THEN COALESCE(p.dosis_ml2, 0) ELSE 0 END)")
 
+# Ajustes de una dosis (pedido 31/12): una dosis puede llevar otros ml que la indicación (por ejemplo una agregada
+# con "+ dosis") y otro horario que el que sale de la 1ª dosis y la frecuencia. hora = "AAAA-MM-DD HH:MM".
+ESQUEMA_SQLITE = """
+CREATE TABLE IF NOT EXISTS dosis_ajustes (
+    preparacion_id INTEGER NOT NULL REFERENCES preparaciones(id) ON DELETE CASCADE,
+    numero INTEGER NOT NULL,
+    ml REAL,
+    hora TEXT,
+    PRIMARY KEY (preparacion_id, numero)
+);
+"""
+SIN_CAMBIO = object()
+
+
+def extra_ml_sql(tabla="p"):
+    """Diferencia de ml que suman las dosis con volumen propio, para el total indicado de una preparación."""
+    return (f"COALESCE((SELECT SUM(d.ml - {tabla}.dosis_ml) FROM dosis_ajustes d WHERE d.preparacion_id = {tabla}.id "
+            f"AND d.ml IS NOT NULL AND d.numero <= {tabla}.cantidad_dosis), 0)")
+
+
+def ajustes(db, ids):
+    """{(preparacion_id, numero): {"ml": ml o None, "hora": datetime o None}}."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    filas = db.execute(f"SELECT preparacion_id, numero, ml, hora FROM dosis_ajustes "
+                       f"WHERE preparacion_id IN ({', '.join('?' * len(ids))})", ids).fetchall()
+    return {(f[0], f[1]): {"ml": f[2], "hora": a_fecha_hora(f[3]) if f[3] else None} for f in filas}
+
+
+def ml_propio(db, prep_id, numero):
+    fila = db.execute("SELECT ml FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero)).fetchone()
+    return fila[0] if fila else None
+
+
+def guardar_ajuste(db, prep_id, numero, ml=SIN_CAMBIO, hora=SIN_CAMBIO):
+    """Guarda los ml y/o la hora propios de una dosis (None = como la indicación)."""
+    fila = db.execute("SELECT ml, hora FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero)).fetchone()
+    nuevo_ml = (fila[0] if fila else None) if ml is SIN_CAMBIO else ml
+    nueva_hora = (fila[1] if fila else None) if hora is SIN_CAMBIO else (hora.strftime(FMT) if hora else None)
+    db.execute("DELETE FROM dosis_ajustes WHERE preparacion_id = ? AND numero = ?", (prep_id, numero))
+    if nuevo_ml is not None or nueva_hora is not None:
+        db.execute("INSERT INTO dosis_ajustes (preparacion_id, numero, ml, hora) VALUES (?, ?, ?, ?)",
+                   (prep_id, numero, nuevo_ml, nueva_hora))
+
+
+def hora_programada(p, numero, ajustes_=None):
+    """Horario de una dosis: el propio si se editó, o el que sale de la 1ª dosis y la frecuencia."""
+    aj = (ajustes_ or {}).get((p["id"], numero))
+    if aj and aj["hora"]:
+        return aj["hora"]
+    return momento_primera(p) + timedelta(hours=frecuencia_horas(p) * (numero - 1))
+
+
+def dia_mas_cercano(hora_txt, referencia):
+    """Una hora escrita (HH:MM) se toma del día más cercano a la referencia."""
+    h = datetime.strptime(hora_txt, "%H:%M").time()
+    candidatos = [datetime.combine(referencia.date() + timedelta(days=d), h) for d in (-1, 0, 1)]
+    return min(candidatos, key=lambda x: abs(x - referencia))
+
 
 def _col(fila, clave):
     try:
@@ -127,14 +187,16 @@ def eventos_por_toma(db, ids):
     return salida
 
 
-def armar_tarjeta(p, eventos, ahora):
+def armar_tarjeta(p, eventos, ahora, ajustes_=None):
     """Datos de una preparación para dibujar su tarjeta: horarios, estado de cada dosis y vencimiento."""
+    ajustes_ = ajustes_ or {}
     cada = frecuencia_horas(p)
     entrega, primera = momento_entrega(p), momento_primera(p)
     vence = entrega + VIDA
     tomas, primera_pendiente = [], None
     for n in range(1, p["cantidad_dosis"] + 1):
-        prog = primera + timedelta(hours=cada * (n - 1))
+        aj = ajustes_.get((p["id"], n)) or {}
+        prog = aj.get("hora") or primera + timedelta(hours=cada * (n - 1))
         lista = eventos.get((p["id"], n), [])
         ultimo = lista[-1] if lista else None
         entregas = [e for e in lista if e["estado"] == "entregada"]
@@ -163,7 +225,7 @@ def armar_tarjeta(p, eventos, ahora):
             "numero": n, "prog": prog, "clase": clase, "texto": texto, "evento": ultimo,
             "otro_dia": prog.date() != ahora.date(), "dia": dia_relativo(prog.date(), ahora.date()),
             "libre_a": (hora_ultimo + LIBERA) if clase == "dada" and hora_ultimo else None,
-            "veces": len(entregas),
+            "veces": len(entregas), "ml_propio": aj.get("ml"), "hora_propia": bool(aj.get("hora")),
         })
     usadas = sum(1 for t in tomas if t["clase"] in ("dada", "libre"))
     descartadas = [t for t in tomas if t["clase"] in ("dev", "venc")]
@@ -173,7 +235,8 @@ def armar_tarjeta(p, eventos, ahora):
         "p": p, "cada": cada, "entrega": entrega, "primera": primera, "vence": vence, "tomas": tomas,
         "vencida": falta <= timedelta(0), "por_vencer": timedelta(0) < falta <= timedelta(hours=3),
         "falta": duracion(falta), "usadas": usadas, "descartadas": len(descartadas),
-        "ml_descartados": sum((t["evento"]["ml"] or p["dosis_ml"]) for t in descartadas),
+        "ml_descartados": sum((t["evento"]["ml"] or t["ml_propio"] or p["dosis_ml"]) for t in descartadas),
+        "total_ml": sum(t["ml_propio"] or p["dosis_ml"] for t in tomas),
         "sin_usar": len(sin_usar), "envase": envase(p["dosis_ml"]), "capacidad": capacidad(p["dosis_ml"]),
         "comp": componentes(p), "forma_dos": FORMAS_DOS.get(_col(p, "forma_dos") or "separado"),
         "separado": (_col(p, "forma_dos") or "separado") == "separado",
@@ -215,10 +278,11 @@ def consulta_entregas(db, desde, hasta, servicio="", estado="", paciente=""):
         sql += " AND lower(p.bebe_nombre || ' ' || p.bebe_apellido) = ?"
         params.append(paciente.lower())
     filas = db.execute(sql + " ORDER BY e.fecha_hora DESC, e.id DESC", params).fetchall()
+    aj = ajustes(db, {f["preparacion_id"] for f in filas})
     salida = []
     for f in filas:
         hora = a_fecha_hora(f["fecha_hora"])
-        prog = momento_primera(f) + timedelta(hours=frecuencia_horas(f) * (f["numero"] - 1))
+        prog = hora_programada({**dict(f), "id": f["preparacion_id"]}, f["numero"], aj)
         comp = componentes(f)
         salida.append({"e": f, "hora": hora, "prog": prog, "bebe": f"{f['bebe_nombre']} {f['bebe_apellido']}".strip(),
                        "envase": ("1 envase" if f["sin_entregar"] else "2 envases") if comp and (f["forma_dos"] or "separado") == "separado"
